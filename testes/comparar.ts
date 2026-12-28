@@ -12,6 +12,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writ
 import { join } from 'node:path';
 import type { Token } from '../src/modelo/tipos.ts';
 import { figura, naFigura } from './figura.ts';
+import { sumirComACasa } from './temporaria.ts';
 import { bola, maos, vale, type Maos, type Ponto } from './maos.ts';
 
 const AQUI = join(import.meta.dirname, '../dist-teste'), DELE = process.env.ILUMINURA ?? '/home/zark/Projetos/Iluminura', COPIA = join(AQUI, 'programa'), SAIDA = join(AQUI, 'comparacao'), ARTES = join(AQUI, 'comparar-artes'), relogio = Date.now();
@@ -106,6 +107,7 @@ const coincide = (pg: Page, a: number[][], b: number[][]): Promise<number> => pg
 
 try {
   await preparar(); mkdirSync(join(DADOS, 'Data/provas'), { recursive: true }); for (const n of new Set(CASOS.map((c) => c.arte))) cpSync(join(ARTES, n), join(DADOS, 'Data/provas', n)); copiarPrograma(); const programas = Promise.all([abrirPrograma(), abrirPrograma()]); await ligar();
+  programas.then(() => process.on('exit', () => sumirComACasa()), () => undefined); // depois da limpeza do Iluminura, que para os programas dele
   { const d = await entrar('Gamemaster', 'en', true); await d.pg.evaluate(async (l) => { const w = window as any; await w.game.settings.set('core', 'moduleConfiguration', { 'oficina-de-tokens': true }); await w.Actor.create(l.map(([name, img]) => ({ name, type: 'npc', img, system: { traits: { size: 'lg' } } }))); }, CASOS.map((c) => [c.nome, 'provas/' + c.arte])); await d.b.close(); }
   const [q, q2] = await programas, falha = (x: Programa, n: string) => async (e: unknown): Promise<never> => { parou = true; await x.a.foto(join(SAIDA, `falha-${n}.png`)).catch(() => undefined); throw e; }, meus = new Map<string, Lado>();
   // três ao mesmo tempo: o módulo, o Iluminura pelas mãos e o Iluminura com os riscos que o módulo vai guardando

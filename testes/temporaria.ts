@@ -22,8 +22,8 @@ const avisar = (l: ChildProcess[], s: NodeJS.Signals): void => { for (const p of
 process.on('exit', () => {
   // primeiro pede, para cada um arrumar o que é seu (o dbus tem um arquivo fora daqui, os testes têm os filhos deles); depois obriga
   const abertos = filhos.filter(vivo); avisar(abertos, 'SIGTERM'); for (let k = 0; k < 100 && abertos.some(vivo); k++) espera(50); avisar(abertos, 'SIGKILL');
-  // um pedaço que ainda está fechando pode recriar a pasta: só acaba quando ela fica apagada
-  for (let k = 0, some = 0; k < 40 && some < (abertos.length ? 3 : 1); k++) { try { apagarPasta(casa); } catch { /* tenta de novo */ } espera(50); some = existsSync(casa) ? 0 : some + 1; }
-  if (existsSync(casa)) console.error('Sobrou uma pasta temporária: ' + casa);
+  sumirComACasa(abertos.length ? 3 : 1);
 });
+/** Um pedaço que ainda está fechando pode recriar a pasta: só acaba quando ela fica apagada. Quem abre programas por outro caminho (a cópia do Iluminura) chama de novo, depois que eles param. */
+export function sumirComACasa(vezes = 3): void { for (let k = 0, some = 0; k < 40 && some < vezes; k++) { try { apagarPasta(casa); } catch { /* tenta de novo */ } espera(50); some = existsSync(casa) ? 0 : some + 1; } if (existsSync(casa)) console.error('Sobrou uma pasta temporária: ' + casa); }
 for (const [s, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]] as const) process.on(s, () => process.exit(128 + n));

@@ -2,7 +2,7 @@
  * O Foundry de prova, separado do do dono: pasta de dados própria (dist-teste/foundry, fora do git), mundo novo, porta própria. Adaptado do Iluminura.
  * Do dono só se lê: o programa, o sistema dnd5e e a licença, que ele autorizou copiar para este teste. A cópia da licença some quando o teste acaba, também se ele falhar.
  */
-import './temporaria.ts';
+import { aoSairFechar } from './temporaria.ts';
 import { _electron, chromium, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ export interface Dentro { b: { close(): Promise<void> }; pg: Page; erros: string
 const CASA = join(homedir(), '.cache/ms-playwright'), NAVEGADOR = existsSync(chromium.executablePath()) || !existsSync(CASA) ? undefined : readdirSync(CASA).filter((x) => /^chromium-\d/.test(x)).map((x) => join(CASA, x, 'chrome-linux64/chrome')).find(existsSync);
 /** O mesmo motor do Iluminura: cada navegador arredonda as cores e as beiradas do seu jeito, e assim a comparação fica exata. */
 async function noElectron(): Promise<{ b: Dentro['b']; pg: Page }> {
-  const a = await _electron.launch({ executablePath: join(process.env.ILUMINURA ?? '/home/zark/Projetos/Iluminura', 'node_modules/electron/dist/electron'), args: ['--ozone-platform=headless', `--user-data-dir=${join(AQUI, 'electron')}`, join(import.meta.dirname, 'janela-electron.cjs')], timeout: 30000 }), p = a.process(), pg = await a.firstWindow(); process.on('exit', () => p.kill('SIGKILL')); await a.evaluate(({ BrowserWindow }) => { const j = BrowserWindow.getAllWindows()[0]!; j.setContentSize(1500, 950); j.showInactive(); /* a tela é de mentira: nada aparece no monitor */ }); return { b: a, pg };
+  const a = await _electron.launch({ executablePath: join(process.env.ILUMINURA ?? '/home/zark/Projetos/Iluminura', 'node_modules/electron/dist/electron'), args: ['--ozone-platform=headless', `--user-data-dir=${join(AQUI, 'electron')}`, join(import.meta.dirname, 'janela-electron.cjs')], timeout: 30000 }), p = a.process(), pg = await a.firstWindow(); aoSairFechar(p); await a.evaluate(({ BrowserWindow }) => { const j = BrowserWindow.getAllWindows()[0]!; j.setContentSize(1500, 950); j.showInactive(); /* a tela é de mentira: nada aparece no monitor */ }); return { b: a, pg };
 }
 async function noChromium(semMapa: boolean): Promise<{ b: Dentro['b']; pg: Page }> {
   const b = await chromium.launch({ ...(NAVEGADOR && { executablePath: NAVEGADOR }), args: semMapa ? ['--disable-gpu'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), pg = await (await b.newContext({ viewport: { width: 1500, height: 950 } })).newPage(); return { b, pg };
