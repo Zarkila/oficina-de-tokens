@@ -1,0 +1,7 @@
+/* As letras precisam ficar no documento: uma raiz à parte não carrega fonte. O nome é só nosso. */
+@font-face{font-family:OficinaDeTokens;src:url(../fontes/alegreya-sans-latin-400-normal.woff2)}
+@font-face{font-family:OficinaDeTokens;font-weight:500;src:url(../fontes/alegreya-sans-latin-500-normal.woff2)}
+@font-face{font-family:OficinaDeTokens;font-weight:700;src:url(../fontes/alegreya-sans-latin-700-normal.woff2)}
+.oficina-de-tokens .oficina-de-tokens-miolo{padding:0;overflow:hidden;display:block}
+.oficina-de-tokens-casa{height:100%}
+.oficina-de-tokens{min-width:min(420px,96vw);min-height:min(420px,90vh)}
