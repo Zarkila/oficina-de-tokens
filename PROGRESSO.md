@@ -2,11 +2,12 @@
 
 ## Onde está
 
-**Versão 0.3.0, pronta para o dono testar.** Além do que já havia (escolha da arte, ajuste, "Tirar o fundo…", "Sair da moldura…", guardar e voltar ao antigo):
+**Versão 0.4.0, pronta para o dono testar.** Além do que já havia (escolha da arte, ajuste, "Tirar o fundo…", "Sair da moldura…", guardar e voltar ao antigo):
 
 - o "Pincel exato" foi consertado;
 - a tela "Preparar a moldura" ajuda a tornar usável qualquer moldura que a pessoa traga;
-- 49 molduras do dono vêm com o módulo;
+- 83 molduras do dono vêm com o módulo, todas com nome e tema; a lista da janela é dividida por tema, com escolha de tema (decisões 33 e 34);
+- todas foram recortadas de novo e conferidas atrás de pedaços cortados do aro e sobras do fundo (decisões 35 e 36);
 - jogador e mestre usam igual, com um mestre no mundo para gravar.
 
 O token com a moldura simples continua idêntico ao do Iluminura, byte por byte, nos seis casos da comparação.
@@ -24,12 +25,13 @@ Esperar o dono testar no Foundry dele. Ficou para ele decidir: a origem e a lice
   - `npm run comparar`: o módulo e o Iluminura lado a lado. Imagens em `dist-teste/comparacao`. `SO=laco` roda um caso só; `MOTOR=chromium` abre no navegador comum, com pequenas diferenças (decisão 23).
   - `npm run molduras`: a lista, o preparo e o mapa. Fotos em `dist-teste/fotos-molduras`. Precisa de `molduras-originais/`.
   - `npm run jogador`: um jogador comum, com o mestre no mundo e sem ele. Fotos em `dist-teste/fotos-jogador`.
-- `node ferramentas/molduras.ts [nome]`: refaz as molduras prontas e as miniaturas. Amostras em `dist-teste/amostras`.
-- Moldura pronta nova: imagem em `molduras-originais/`, linha em `ferramentas/molduras.json`, nome no fim de `src/visual/prontas.ts`, registro em `ORIGENS.md`.
+- `node ferramentas/molduras.ts [nome]`: refaz as molduras prontas, as miniaturas e o catálogo por tema (`catalogo-de-molduras.webp`, fora do git). Com `--so-ver`, só as amostras, em `dist-teste/amostras`.
+- Moldura pronta nova: imagem em `molduras-originais/<tema>/`, linha em `ferramentas/molduras.json`, nome no tema dela em `src/visual/prontas.ts`, registro em `ORIGENS.md`.
 - O zip fica em `dist/`.
 
 ## Não testado
 
+- Conferência das 83 em chão escuro: feita nas 48 primeiras por ordem alfabética (até `meandro-dourado`). As outras 35 foram vistas em chão claro, no catálogo e pelas medidas de cortes.
 - No Foundry do dono, com os módulos dele.
 - Jogador e mestre em computadores diferentes, pela internet: no teste, os dois estavam neste computador.
 - Outros sistemas além do dnd5e, e fichas de modelo antigo.

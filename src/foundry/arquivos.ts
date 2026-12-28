@@ -4,7 +4,7 @@ import { lerPreparo, RECORTE_NOVO, type Encaixe, type Recorte } from '../modelo/
 import { marcaDe } from '../modelo/tipos.ts';
 import { montarMoldura } from '../visual/moldura.ts';
 import { pedir } from '../visual/oficina.ts';
-import { PRONTAS } from '../visual/prontas.ts';
+import { PRONTAS, type Tema } from '../visual/prontas.ts';
 import { Moldura } from '../visual/token.ts';
 import { arquivosDeMoldura, enviar, escolhedor, MODULO, registrarOpcao } from './ponte.ts';
 
@@ -42,7 +42,7 @@ export async function guardarArte(arquivo: string): Promise<string> {
 export const guardarToken = (nome: string, blob: Blob): Promise<string> => enviar('tokens', nome, blob);
 
 // ------------------------------------------------ molduras
-export interface MolduraInstalada { id: string; nome: string; /** só nas que vêm com o módulo: o lugar dela na imagem das miniaturas */ vez?: number }
+export interface MolduraInstalada { id: string; nome: string; /** só nas que vêm com o módulo: o lugar dela na imagem das miniaturas, e o tema */ vez?: number; tema?: Tema }
 /** O Foundry não deixa um módulo apagar arquivo. "Tirar" só esconde a moldura da lista; o arquivo continua na pasta. O mestre tira da lista de todos; um jogador, só da dele. */
 const tiradas = (): string[] => [...(game.settings.get(MODULO, DELES) ?? []), ...(game.settings.get(MODULO, MINHAS) ?? [])], minhas = (): string => (game.user.isGM ? DELES : MINHAS);
 export const registrar = (): void => { for (const [qual, scope] of [[DELES, 'world'], [MINHAS, 'user']]) game.settings.register(MODULO, qual, { scope, config: false, type: Array, default: [] }); game.settings.register(MODULO, 'ultima', { scope: 'client', config: false, type: Object, default: {} }); registrarOpcao(); };
@@ -50,7 +50,7 @@ export const nomeDa = (id: string): string => { const n = decodeURIComponent(id.
 /** As que vêm com o módulo ficam na pasta dele: não se tiram da lista, e ajustar uma cria uma cópia. */
 const DO_MODULO = `modules/${MODULO}/molduras/`;
 export const ehDoModulo = (id: string): boolean => id.startsWith(DO_MODULO);
-export const molduraPronta = (): MolduraInstalada[] => PRONTAS.map((p, vez) => ({ id: `${DO_MODULO}${p.id}.webp`, nome: p.nome[idioma()], vez })).sort((a, b) => a.nome.localeCompare(b.nome));
+export const molduraPronta = (): MolduraInstalada[] => PRONTAS.map((p, vez) => ({ id: `${DO_MODULO}${p.id}.webp`, nome: p.nome[idioma()], vez, tema: p.tema })).sort((a, b) => a.nome.localeCompare(b.nome));
 /** Todas elas numa imagem só, para a lista abrir sem baixar as molduras inteiras. A ordem é a de `PRONTAS`. */
 export const MINIATURAS = `${DO_MODULO}miniaturas.webp`;
 /** As que alguém instalou neste mundo, menos as que saíram da lista. */

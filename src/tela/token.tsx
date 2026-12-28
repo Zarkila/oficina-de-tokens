@@ -8,7 +8,7 @@ import { alcanceDa, ARO_PADRAO, comZoom, ficaBorrado, ladoDoToken, noFuro, saiDa
 import type { ArquivoDeImagem, Contorno, Token } from '../modelo/tipos.ts';
 import { CORES, METAIS } from '../visual/cores.ts';
 import { Mascara } from '../visual/fora.ts';
-import { MINIATURA } from '../visual/prontas.ts';
+import { MINIATURA, TEMAS, type Tema } from '../visual/prontas.ts';
 import { corDoFundo, desenharToken, pintarToken, porArte, type Arte, type Moldura } from '../visual/token.ts';
 import { conhecer, figuraDe, LADO_DA_MASCARA, molduraDe, saidaPequena, soAFigura } from './artes.ts';
 import { ForaDaMoldura, type Comando } from './fora.tsx';
@@ -27,6 +27,8 @@ export interface Trabalho {
   guardar: (k: Token, a: ArquivoDeImagem, arte: Arte, m: Moldura, trocarRetrato: boolean) => Promise<void>; voltarAoAntigo: () => Promise<void>; fechar: () => void; /** há algo que se perderia ao fechar */ aoMudar: (mudou: boolean) => void;
 }
 
+/** O tema que a lista mostra: vazio é a lista inteira. Vale até o Foundry fechar. */
+type Grupo = Tema | 'suas'; let ultimoTema: Grupo | '' = '';
 interface Desenho { arte: Arte | null; moldura: Moldura | null; semMoldura: boolean; erro: string }
 /** Abre a arte e a moldura. Enquanto a nova não chega, fica a que estava. */
 function useDesenho(k: Token | null, a: ArquivoDeImagem | null): Desenho {
@@ -69,7 +71,7 @@ function DeOnde({ retrato, atual, daFicha, computador, foundry }: { retrato: str
 }
 
 export function JanelaDoToken({ d }: { d: Trabalho }): JSX.Element {
-  const [k, setK] = useState<Token | null>(null), [a, setA] = useState<ArquivoDeImagem | null>(null), [escolhe, setEscolhe] = useState(!d.inicio), [abrindo, setAbrindo] = useState(!!d.inicio), [erro, setErro] = useState(''), [ocupado, setOcupado] = useState(false), [molduras, setMolduras] = useState<MolduraInstalada[]>([]), prontas = useMemo(molduraPronta, []), [naoGuarda, setNaoGuarda] = useState(porQueNaoGuarda), [retrato, setRetrato] = useState(false), [tamanho, setTamanho] = useState(0), [pega, setPega] = useState(false), /** a ferramenta aberta no lugar do ajuste */ [tela, setTela] = useState<'recorta' | 'fora' | 'moldura' | null>(null), [fonte, setFonte] = useState<Fonte | null>(null), [riscando, setRiscando] = useState(false);
+  const [k, setK] = useState<Token | null>(null), [a, setA] = useState<ArquivoDeImagem | null>(null), [escolhe, setEscolhe] = useState(!d.inicio), [abrindo, setAbrindo] = useState(!!d.inicio), [erro, setErro] = useState(''), [ocupado, setOcupado] = useState(false), [molduras, setMolduras] = useState<MolduraInstalada[]>([]), prontas = useMemo(molduraPronta, []), [tema, setTema] = useState(ultimoTema), [naoGuarda, setNaoGuarda] = useState(porQueNaoGuarda), [retrato, setRetrato] = useState(false), [tamanho, setTamanho] = useState(0), [pega, setPega] = useState(false), /** a ferramenta aberta no lugar do ajuste */ [tela, setTela] = useState<'recorta' | 'fora' | 'moldura' | null>(null), [fonte, setFonte] = useState<Fonte | null>(null), [riscando, setRiscando] = useState(false);
   const casa = useRef<HTMLDivElement>(null), palco = useRef<HTMLCanvasElement>(null), mapa = useRef<HTMLCanvasElement>(null), passos = useRef({ antes: [] as Passo[], depois: [] as Passo[], junta: '', quando: 0 }), mao = useRef<{ x: number; y: number; de: Token } | null>(null), pedido = useRef(0);
   /** Trocar a arte também se desfaz: por isso cada passo leva a arte junto. */
   interface Passo { k: Token; a: ArquivoDeImagem }
@@ -86,7 +88,8 @@ export function JanelaDoToken({ d }: { d: Trabalho }): JSX.Element {
   }, [k, arte, moldura, tamanho, escolhe, tela]);
 
   /** A moldura em uso fica à vista na lista, que é comprida e rola sozinha. */
-  const aros = useRef<HTMLDivElement>(null), naLista = molduras.length; useLayoutEffect(() => { const l = aros.current, b = l?.querySelector<HTMLElement>('.ligado'); if (!l || !b) return; const y = b.offsetTop; if (y < l.scrollTop || y + b.offsetHeight > l.scrollTop + l.clientHeight) l.scrollTop = y - (l.clientHeight - b.offsetHeight) / 2; }, [k?.moldura, naLista, !k, escolhe, tela]);
+  const aros = useRef<HTMLDivElement>(null), naLista = molduras.length; useLayoutEffect(() => { const l = aros.current, b = l?.querySelector<HTMLElement>('.ligado'); if (!l || !b) return; const y = b.offsetTop; if (y < l.scrollTop + 26 || y + b.offsetHeight > l.scrollTop + l.clientHeight) l.scrollTop = y - (l.clientHeight - b.offsetHeight) / 2; }, [k?.moldura, naLista, !k, escolhe, tela, tema]);
+  const verTema = (q: Grupo | ''): void => { ultimoTema = q; setTema(q); };
 
   /** `junta`: o que vem seguido, como a roda do mouse, desfaz de uma vez só. */
   const muda = (n: Token, junta = ''): void => { const p = passos.current, agora = Date.now(); if (!k || !a) return; if (!(junta && junta === p.junta && agora - p.quando < 900)) p.antes.push({ k, a }); p.depois = []; p.junta = junta; p.quando = agora; setK(noFuro(n, a)); };
@@ -99,7 +102,7 @@ export function JanelaDoToken({ d }: { d: Trabalho }): JSX.Element {
     catch (e) { if (vez === pedido.current) setErro(dizer(e)); } finally { if (vez === pedido.current) setAbrindo(false); }
   };
   const doPc = async (): Promise<void> => { const f = await doComputador(IMAGENS); if (f) await usar(await receber(f), f.name); };
-  const porMoldura = async (id: string): Promise<void> => { await atualizarLista(); if (k && k.moldura !== id) muda({ ...k, moldura: id }); }, preparar = (f: Fonte): void => { setFonte(f); setTela('moldura'); };
+  const porMoldura = async (id: string): Promise<void> => { await atualizarLista(); if (tema) verTema('suas'); if (k && k.moldura !== id) muda({ ...k, moldura: id }); }, preparar = (f: Fonte): void => { setFonte(f); setTela('moldura'); };
   /** A que já está pronta entra na lista; a que precisa de algum acerto abre o preparo. */
   const instalar = async (): Promise<void> => { const f = await doComputador('image/png,image/webp,image/jpeg,image/avif'); if (f) await fazer(async () => { const r = await receberMoldura(f); if (typeof r === 'string') await porMoldura(r); else preparar(r); }); };
   const desinstalar = async (id: string): Promise<void> => { setErro(''); try { await tirarMoldura(id); await atualizarLista(); if (k?.moldura === id) muda({ ...k, moldura: SIMPLES }); } catch (e) { setErro(dizer(e)); } };
@@ -120,8 +123,8 @@ export function JanelaDoToken({ d }: { d: Trabalho }): JSX.Element {
   /** Um botão que some leva o foco embora: ele volta para o palco. */
   const devolver = (): void => { requestAnimationFrame(() => { const r = casa.current?.getRootNode() as ShadowRoot | undefined; if (r && !r.activeElement) focar(); }); };
 
-  const inteira = a ? Math.min(a.largura, a.altura) / Math.max(a.largura, a.altura) : 1, auto = corDoFundo({ fundo: 'auto' } as Token, a?.cor ?? '#5a4636'), queixas = [erro || (escolhe ? '' : erroDaArte), k && semMoldura && !escolhe && !tela ? t('token.moldura.falta') : ''].filter(Boolean), deFora = k && k.moldura !== SIMPLES && !semMoldura && !ehDoModulo(k.moldura) && !molduras.some((m) => m.id === k.moldura) ? [{ id: k.moldura, nome: nomeDa(k.moldura) }] : [], /* a que saiu da lista continua à vista enquanto este token a usa */ lista: MolduraInstalada[] = [...deFora, ...molduras, ...prontas], emUso = lista.find((m) => m.id === k?.moldura), p = passos.current;
-  const umAro = (m: MolduraInstalada): JSX.Element => <button type="button" key={m.id} class={m.id === k!.moldura ? 'ligado' : ''} aria-pressed={m.id === k!.moldura} title={m.nome} aria-label={m.nome} onClick={() => muda({ ...k!, moldura: m.id })}>{m.vez === undefined ? <Aro id={m.id} cor={k!.aro} /> : <Pronta vez={m.vez} />}</button>;
+  const inteira = a ? Math.min(a.largura, a.altura) / Math.max(a.largura, a.altura) : 1, auto = corDoFundo({ fundo: 'auto' } as Token, a?.cor ?? '#5a4636'), queixas = [erro || (escolhe ? '' : erroDaArte), k && semMoldura && !escolhe && !tela ? t('token.moldura.falta') : ''].filter(Boolean), deFora = k && k.moldura !== SIMPLES && !semMoldura && !ehDoModulo(k.moldura) && !molduras.some((m) => m.id === k.moldura) ? [{ id: k.moldura, nome: nomeDa(k.moldura) }] : [], /* a que saiu da lista continua à vista enquanto este token a usa */ suas: MolduraInstalada[] = [...deFora, ...molduras], grupos = ([['suas', suas], ...TEMAS.map((q) => [q, prontas.filter((m) => m.tema === q)])] as [Grupo, MolduraInstalada[]][]).filter(([, l]) => l.length), so = grupos.find(([q]) => q === tema), emUso = [...suas, ...prontas].find((m) => m.id === k?.moldura), p = passos.current;
+  const umAro = (m: MolduraInstalada): JSX.Element => <button type="button" key={m.id} class={m.id === k!.moldura ? 'ligado' : ''} aria-pressed={m.id === k!.moldura} title={m.nome} aria-label={m.nome} onClick={() => muda({ ...k!, moldura: m.id })}>{m.vez === undefined ? <Aro id={m.id} cor={k!.aro} /> : <Pronta vez={m.vez} />}<small>{m.nome}</small></button>;
   const tinta = (valor: string, c: string, nome: string, campo: 'fundo' | 'aro', cor = c): JSX.Element => <button type="button" key={c} class={'cor' + (valor === c ? ' ligado' : '')} style={{ '--cor': cor }} title={nome} aria-label={nome} aria-pressed={valor === c} onClick={() => muda({ ...k!, [campo]: c })} />;
   const outra = (valor: string, pronta: boolean, campo: 'fundo' | 'aro', cor: string): JSX.Element => <label class={'cor outra' + (pronta ? '' : ' ligado')} title={t('cor.outra')} style={{ '--cor': pronta ? 'transparent' : valor }}><input type="color" aria-label={t('cor.outra')} value={cor} onInput={(e) => muda({ ...k!, [campo]: e.currentTarget.value }, campo)} /></label>;
   return <div class="token" ref={casa} onKeyDown={tecla} onPointerUp={devolver} tabIndex={-1} aria-busy={ocupado || abrindo}>
@@ -136,7 +139,9 @@ export function JanelaDoToken({ d }: { d: Trabalho }): JSX.Element {
         {!a.transparente && (k.semFundo ? <div class="qual-moldura"><Icone n="certo" t={18} /><span>{t('semfundo.feito')}</span><Botao icone="pincel" dica={t('semfundo.corrigir')} aoClicar={() => setTela('recorta')} /><Botao icone="lixo" dica={t('semfundo.devolver')} aoClicar={() => { const { semFundo: _, ...r } = k; muda(r); }} /></div> : <Botao classe="cheio borda" icone="varinha" dica={t('semfundo.dica')} aoClicar={() => setTela('recorta')}>{t('semfundo.abrir')}</Botao>)}
         <Botao classe="cheio borda" icone="pincel" dica={t('fora.dica')} aoClicar={() => setTela('fora')}>{t(saiDaMoldura(k) ? 'fora.ajustar' : 'fora.abrir')}</Botao>
         {ficaBorrado(k, a, ladoDoToken(d.casas), moldura?.furo ?? 0.8) && <p class="conferencia ruim borrado"><Icone n="alerta" t={19} /><span>{t('token.borrado')}</span></p>}
-        <section><h3>{t('token.moldura')}</h3><div class="aros" ref={aros}>{umAro({ id: SIMPLES, nome: t('token.moldura.simples') })}<button type="button" key="instalar" class="instalar" title={t('token.moldura.instalar.dica')} disabled={ocupado} onClick={() => void instalar()}><Icone n="mais" /><small>{t('token.moldura.instalar')}</small></button>{lista.map(umAro)}</div>
+        <section><div class="titulo"><h3>{t('token.moldura')}</h3><select aria-label={t('token.moldura.tema')} value={so ? tema : ''} onChange={(e) => verTema(e.currentTarget.value as Grupo | '')}><option value="">{t('token.moldura.todas', { n: suas.length + prontas.length })}</option>{grupos.map(([q, l]) => <option key={q} value={q}>{`${t(`tema.${q}`)} (${l.length})`}</option>)}</select></div>
+          <div class="aros" ref={aros}><div class="grade">{umAro({ id: SIMPLES, nome: t('token.moldura.simples') })}<button type="button" key="instalar" class="instalar" title={t('token.moldura.instalar.dica')} disabled={ocupado} onClick={() => void instalar()}><span><Icone n="mais" t={24} /></span><small>{t('token.moldura.instalar')}</small></button>{so?.[1].map(umAro)}</div>
+            {!so && grupos.map(([q, l]) => <div key={q} class="tema"><h4>{t(`tema.${q}`)}</h4><div class="grade">{l.map(umAro)}</div></div>)}</div>
           {emUso && <div class="qual-moldura"><span>{emUso.nome}</span><Botao icone="pincel" dica={t('moldura.ajustar', { nome: emUso.nome })} parado={ocupado} aoClicar={() => void fazer(async () => preparar(await reabrirMoldura(emUso.id, emUso.nome)))} />{!ehDoModulo(emUso.id) && !deFora.length && <Botao icone="lixo" dica={t('token.moldura.tirar', { nome: emUso.nome })} aoClicar={() => void desinstalar(emUso.id)} />}</div>}</section>
         {(k.moldura === SIMPLES || semMoldura) && <section><h3>{t('token.aro')}</h3><div class="cores">{METAIS.map((c) => tinta(k.aro, c.cor, c.nome[idioma()], 'aro'))}{outra(k.aro, METAIS.some((c) => c.cor === k.aro), 'aro', k.aro)}</div></section>}
         <section><h3>{t('token.fundo')}</h3><div class="cores">{tinta(k.fundo, 'auto', t('token.fundo.auto'), 'fundo', auto)}{CORES.map((c) => tinta(k.fundo, c.cor, c.nome[idioma()], 'fundo'))}{outra(k.fundo, k.fundo === 'auto' || CORES.some((c) => c.cor === k.fundo), 'fundo', k.fundo === 'auto' ? auto : k.fundo)}</div>

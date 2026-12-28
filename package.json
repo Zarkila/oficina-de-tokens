@@ -1,6 +1,6 @@
 {
   "name": "oficina-de-tokens",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Módulo do Foundry VTT para fazer tokens.",
   "author": "Zarkila <205813487+Zarkila@users.noreply.github.com>",

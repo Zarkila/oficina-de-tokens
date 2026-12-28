@@ -4,15 +4,70 @@ import type { Token } from '../src/modelo/tipos.ts';
 import { montarMoldura } from '../src/visual/moldura.ts';
 import type { MolduraSemFundo } from '../src/visual/trabalhador.ts';
 import { desenharToken, Moldura } from '../src/visual/token.ts';
-import { MINIATURA, PRONTAS } from '../src/visual/prontas.ts';
+import pt from '../src/idiomas/pt.json' with { type: 'json' };
+import { MINIATURA, PRONTAS, TEMAS } from '../src/visual/prontas.ts';
 
-/** `areas`: contornos traçados à mão, em 1024 avos da largura. O que está dentro fica inteiro: é para as partes escuras que têm quase a cor do fundo. */
-export interface Receita extends Partial<Recorte> { encaixe?: Partial<Encaixe>; areas?: number[][] }
+/** `areas` e `tira`: contornos traçados à mão, em 1024 avos da largura. O que está dentro de `areas` fica inteiro: é para as partes escuras que têm quase a cor do fundo. O que está dentro de `tira` sai, a não ser que uma `areas` o guarde: é para o fundo que ficou preso entre a moldura e a fumaça. `suave`: quanto a beirada de `tira` se desmancha.
+ * `fecha`: furos e rachaduras do recorte mais estreitos do que o dobro disto voltam da imagem original. É o primeiro passo.
+ * `sobras`: pontos [x, y, tolerância] dentro de fundo que ficou preso: sai o que está ligado ao ponto e tem a cor dele. `soltos`: pedaços soltos menores do que isso (em pixels de uma imagem de 1024) saem.
+ * `guarda`: [corte, x, y, x, y…]: dentro do contorno, volta tudo o que foge da cor do fundo mais do que o corte: é para o pedaço escuro do aro que sumiu, sem precisar traçar a beirada dele.
+ * `apara`: [corte, fundura]: de fora para dentro, até essa fundura em 1024 avos, sai o que foge do fundo menos do que o corte: é para o clarão fraco pintado em volta da peça, que o recorte pegou como sólido.
+ * `brando`: fora da faixa do aro, o que foge do fundo menos do que o primeiro número some, e daí até o segundo vai ficando sólido aos poucos: é para as manchas escuras entre raios e fumaça. `faixa`: do meio do furo, em 1024 avos, de onde até onde o aro fica como está; sem ela, vale a que a conta achou. `firme`: círculos [x, y, raio] ou contornos em que `brando` não mexe: é onde ficam as pontas, os chifres e as lâminas que saem do aro e têm quase a cor do fundo. */
+export interface Receita extends Partial<Recorte> { encaixe?: Partial<Encaixe>; areas?: number[][]; tira?: number[][]; suave?: number; sobras?: number[][]; guarda?: number[][]; apara?: [number, number]; soltos?: number; brando?: [number, number]; faixa?: [number, number]; firme?: number[][]; fecha?: number }
 const b64 = async (b: Blob): Promise<string> => { const v = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < v.length; i += 32768) s += String.fromCharCode(...v.subarray(i, i + 32768)); return btoa(s); };
 (window as any).preparar = async (id: string, r: Receita, arte: string | null): Promise<unknown> => {
-  const w = new Worker('/trabalhador.js', { type: 'module' }), blob = await (await fetch('/originais/' + id)).blob(), t0 = performance.now(), { encaixe, areas, ...recorte } = r;
+  const w = new Worker('/trabalhador.js', { type: 'module' }), blob = await (await fetch('/originais/' + id)).blob(), t0 = performance.now(), { encaixe, areas, tira, suave, sobras, guarda, apara, soltos, brando, faixa, firme, fecha, ...recorte } = r, contornos = (x: OffscreenCanvasRenderingContext2D, l: number[][], W: number): void => { x.fillStyle = '#000'; for (const p of l) { x.beginPath(); if (p.length === 3) x.arc((p[0]! / 1024) * W, (p[1]! / 1024) * W, (p[2]! / 1024) * W, 0, 7); else for (let i = 0; i < p.length; i += 2) x.lineTo((p[i]! / 1024) * W, (p[i + 1]! / 1024) * W); x.closePath(); x.fill(); } };
   const m = await new Promise<MolduraSemFundo>((ok, nao) => { w.onmessage = (e) => (e.data.erro ? nao(new Error(e.data.erro)) : ok(e.data.r)); w.onerror = (e) => nao(new Error(e.message)); w.postMessage({ n: 1, pedido: { tipo: 'moldura', chave: id, blob, ...RECORTE_NOVO, ...recorte } }); }); w.terminate(); const ms = Math.round(performance.now() - t0);
-  if (areas) { const { width: W, height: H } = m.bitmap, c = new OffscreenCanvas(W, H), x = c.getContext('2d')!; x.fillStyle = '#000'; for (const p of areas) { x.beginPath(); for (let i = 0; i < p.length; i += 2) x.lineTo((p[i]! / 1024) * W, (p[i + 1]! / 1024) * W); x.closePath(); x.fill(); } x.globalCompositeOperation = 'source-in'; x.drawImage(await createImageBitmap(blob), 0, 0, W, H); x.globalCompositeOperation = 'destination-over'; x.drawImage(m.bitmap, 0, 0); m.bitmap = c.transferToImageBitmap(); }
+  if (fecha) {
+    const { width: W, height: H } = m.bitmap, n = W * H, R = (fecha / 1024) * W, c = new OffscreenCanvas(W, H), x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(await createImageBitmap(blob), 0, 0, W, H); const o = x.getImageData(0, 0, W, H).data; x.clearRect(0, 0, W, H); x.drawImage(m.bitmap, 0, 0); const d = x.getImageData(0, 0, W, H), a = d.data;
+    /** a distância até o ponto marcado mais perto */
+    const longe = (marca: (i: number) => boolean): Float32Array => { const v = new Float32Array(n).fill(1e6); for (let i = 0; i < n; i++) if (marca(i)) v[i] = 0; const olha = (i: number, u: number, s: number): void => { const p = (j: number, k: number): void => { if (j >= 0 && j < n && v[j]! + k < v[i]!) v[i] = v[j]! + k; }; if (u - s >= 0 && u - s < W) { p(i - s, 1); p(i - s - s * W, 1.4142); } p(i - s * W, 1); if (u + s >= 0 && u + s < W) p(i + s - s * W, 1.4142); }; for (let i = 0; i < n; i++) olha(i, i % W, 1); for (let i = n - 1; i >= 0; i--) olha(i, i % W, -1); return v; };
+    const ate = longe((i) => a[i * 4 + 3]! > 128), dentro = longe((i) => ate[i]! > R); for (let i = 0; i < n; i++) { const t = Math.min(1, Math.max(0, dentro[i]! - R + 0.5)), era = a[i * 4 + 3]! / 255; if (t <= era) continue; const f = (t - era) / t; for (let c = 0; c < 3; c++) a[i * 4 + c] = a[i * 4 + c]! * (1 - f) + o[i * 4 + c]! * f; a[i * 4 + 3] = t * 255; }
+    x.putImageData(d, 0, 0); m.bitmap = c.transferToImageBitmap();
+  }
+  if (brando) {
+    const { width: W, height: H } = m.bitmap, c = new OffscreenCanvas(W, H), x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(await createImageBitmap(blob), 0, 0, W, H); const o = x.getImageData(0, 0, W, H).data; x.clearRect(0, 0, W, H); x.filter = `blur(${W / 340}px)`; contornos(x, firme ?? [], W); x.filter = 'none'; const peca = x.getImageData(0, 0, W, H).data; x.clearRect(0, 0, W, H); x.drawImage(m.bitmap, 0, 0); const d = x.getImageData(0, 0, W, H), k = 1024 / W, cx = m.aro!.x * W, cy = m.aro!.y * W, [de, ate] = faixa ?? [m.aro!.r * 1024 - 4, m.aro!.fora * 1024 + 4], fundo = [0, 1, 2].map((c) => { const v: number[] = []; for (let i = 0; i < W * H; i += 7) if (d.data[i * 4 + 3]! < 3) v.push(o[i * 4 + c]!); return v.sort((a, b) => a - b)[v.length >> 1]!; });
+    for (let y = 0; y < H; y++) for (let u = 0; u < W; u++) { const i = (y * W + u) * 4, r = Math.hypot(u - cx, y - cy) * k, livre = Math.min(1, Math.max(0, de - r, r - ate) / 6) * (1 - peca[i + 3]! / 255); if (!livre || !d.data[i + 3]) continue; let f = 0; for (let v = -1; v <= 1; v++) for (let h = -1; h <= 1; h++) { const j = i + (Math.min(H - 1, Math.max(0, y + v)) - y) * W * 4 + (Math.min(W - 1, Math.max(0, u + h)) - u) * 4; let m = 0; for (let c = 0; c < 3; c++) m = Math.max(m, Math.abs(o[j + c]! - fundo[c]!)); f += m / 9 / 255; }
+      const t = Math.min(1, Math.max(0, (f - brando[0]) / (brando[1] - brando[0]))), a = Math.min(d.data[i + 3]! / 255, 1 - livre * (1 - t * t * (3 - 2 * t))); if (a * 255 >= d.data[i + 3]! - 0.5) continue; for (let c = 0; c < 3; c++) d.data[i + c] = a > 0.02 ? fundo[c]! + (o[i + c]! - fundo[c]!) / Math.max(a, 0.15) : 0; d.data[i + 3] = a * 255; }
+    x.putImageData(d, 0, 0); m.bitmap = c.transferToImageBitmap();
+  }
+  if (apara) {
+    const { width: W, height: H } = m.bitmap, n = W * H, k = W / 1024, c = new OffscreenCanvas(W, H), x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(await createImageBitmap(blob), 0, 0, W, H); const o = x.getImageData(0, 0, W, H).data; x.clearRect(0, 0, W, H); x.drawImage(m.bitmap, 0, 0); const d = x.getImageData(0, 0, W, H), a = d.data, foge = new Float32Array(n), fundo = [0, 1, 2].map((c) => { const v: number[] = []; for (let i = 0; i < n; i += 7) if (a[i * 4 + 3]! < 3) v.push(o[i * 4 + c]!); return v.sort((p, q) => p - q)[v.length >> 1]!; });
+    for (let y = 1; y < H - 1; y++) for (let u = 1; u < W - 1; u++) { const i = y * W + u; for (const e of [-W, 0, W]) for (const h of [-1, 0, 1]) { let m = 0; for (let c = 0; c < 3; c++) m = Math.max(m, Math.abs(o[(i + e + h) * 4 + c]! - fundo[c]!)); foge[i]! += m / 9 / 255; } }
+    const saiu = new Uint8Array(n); let beira: number[] = []; for (let i = 0; i < n; i++) if (a[i * 4 + 3]! < 8) { saiu[i] = 1; beira.push(i); }
+    for (let v = 0; v < apara[1] * k && beira.length; v++) { const nova: number[] = []; for (const i of beira) for (const j of [i % W ? i - 1 : -1, i % W < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < n && !saiu[j] && foge[j]! < apara[0]) { saiu[j] = 1; a[j * 4 + 3] = 0; nova.push(j); } beira = nova; }
+    // a beirada nova se desmancha pela diferença para o miolo da peça
+    for (let y = 2; y < H - 2; y++) for (let u = 2; u < W - 2; u++) { const i = y * W + u; if (saiu[i] || !(saiu[i - 1] || saiu[i + 1] || saiu[i - W] || saiu[i + W])) continue; let f = 0; for (let e = -2; e <= 2; e++) for (let h = -2; h <= 2; h++) f = Math.max(f, foge[i + e * W + h]!); const t = Math.min(1, foge[i]! / (f * 0.7 || 1)); if (t * 255 < a[i * 4 + 3]!) { for (let c = 0; c < 3; c++) a[i * 4 + c] = fundo[c]! + (o[i * 4 + c]! - fundo[c]!) / Math.max(t, 0.35); a[i * 4 + 3] = t * 255; } }
+    x.putImageData(d, 0, 0); m.bitmap = c.transferToImageBitmap();
+  }
+  if (tira) { const { width: W, height: H } = m.bitmap, c = new OffscreenCanvas(W, H), x = c.getContext('2d')!; x.drawImage(m.bitmap, 0, 0); x.globalCompositeOperation = 'destination-out'; if (suave) x.filter = `blur(${(suave / 1024) * W}px)`; contornos(x, tira, W); m.bitmap = c.transferToImageBitmap(); }
+  if (sobras) {
+    const { width: W, height: H } = m.bitmap, k = W / 1024, c = new OffscreenCanvas(W, H), x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(await createImageBitmap(blob), 0, 0, W, H); const o = x.getImageData(0, 0, W, H).data, sai = new Uint8Array(W * H);
+    for (const [sx, sy, tol = 0.035] of sobras as [number, number, number?][]) {
+      const px = Math.round(sx * k), py = Math.round(sy * k), cor = [0, 0, 0], R = Math.round(160 * k); for (let v = -2; v <= 2; v++) for (let h = -2; h <= 2; h++) for (let c = 0; c < 3; c++) cor[c]! += o[((py + v) * W + px + h) * 4 + c]! / 25;
+      const p = [py * W + px]; while (p.length) { const i = p.pop()!; if (sai[i]) continue; const u = i % W, y = (i - u) / W; if (Math.abs(u - px) > R || Math.abs(y - py) > R) continue; let f = 0; for (let c = 0; c < 3; c++) f = Math.max(f, Math.abs(o[i * 4 + c]! - cor[c]!)); if (f > tol * 255) continue; sai[i] = 1; if (u) p.push(i - 1); if (u < W - 1) p.push(i + 1); if (y) p.push(i - W); if (y < H - 1) p.push(i + W); }
+    }
+    // a beirada entre o fundo e o enfeite vai junto, desmanchada
+    const im = x.createImageData(W, H); for (let i = 0; i < W * H; i++) im.data[i * 4 + 3] = sai[i]! * 255; const q = new OffscreenCanvas(W, H), z = q.getContext('2d')!; z.putImageData(im, 0, 0); x.clearRect(0, 0, W, H); x.drawImage(m.bitmap, 0, 0); x.globalCompositeOperation = 'destination-out'; const b = 1.4 * k; for (const [a, d] of [[0, 0], [b, 0], [-b, 0], [0, b], [0, -b]] as const) x.drawImage(q, a, d); x.filter = `blur(${0.8 * k}px)`; x.drawImage(q, 0, 0); m.bitmap = c.transferToImageBitmap();
+  }
+  if (guarda) {
+    const { width: W, height: H } = m.bitmap, n = W * H, k = W / 1024, c = new OffscreenCanvas(W, H), x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(await createImageBitmap(blob), 0, 0, W, H); const o = x.getImageData(0, 0, W, H).data; x.clearRect(0, 0, W, H); x.drawImage(m.bitmap, 0, 0); const d = x.getImageData(0, 0, W, H), a = d.data, fundo = [0, 1, 2].map((c) => { const v: number[] = []; for (let i = 0; i < n; i += 7) if (a[i * 4 + 3]! < 3) v.push(o[i * 4 + c]!); return v.sort((p, q) => p - q)[v.length >> 1]!; });
+    const foge = new Float32Array(n), q = new OffscreenCanvas(W, H), z = q.getContext('2d', { willReadFrequently: true })!; for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) foge[i] = Math.max(foge[i]!, Math.abs(o[i * 4 + c]! - fundo[c]!) / 255);
+    const passa = (v: Float32Array, R: number, maior: boolean): Float32Array => { let e = v; for (const s of [1, W]) { const r = new Float32Array(n); for (let i = 0; i < n; i++) { let q = e[i]!; for (let j = -R; j <= R; j++) { const w = e[i + j * s] ?? 0; q = maior ? Math.max(q, w) : Math.min(q, w); } r[i] = q; } e = r; } return e; };
+    for (const [corte, ...p] of guarda as [number, ...number[]][]) {
+      z.clearRect(0, 0, W, H); contornos(z, [p], W); const ali = z.getImageData(0, 0, W, H).data, v = new Float32Array(n), R = Math.round(4 * k); for (let y = 1; y < H - 1; y++) for (let u = 1; u < W - 1; u++) { const i = y * W + u; if (!ali[i * 4 + 3]) continue; let s = 0; for (const e of [-W, 0, W]) for (const h of [-1, 0, 1]) s += foge[i + e + h]! / 9; let f = 0; for (let e = -3; e <= 3; e++) for (let h = -3; h <= 3; h++) f = Math.max(f, foge[i + e * W + h] ?? 0); v[i] = Math.min(1, Math.max(0, s / corte - 0.5)) * Math.min(1, foge[i]! / (f * 0.7 || 1)); }
+      const cheio = passa(passa(v, R, true), R, false); for (let i = 0; i < n; i++) { const t = (Math.max(v[i]!, cheio[i]!) * ali[i * 4 + 3]!) / 255, era = a[i * 4 + 3]! / 255; if (t <= era) continue; const f = (t - era) / t; for (let c = 0; c < 3; c++) a[i * 4 + c] = a[i * 4 + c]! * (1 - f) + (fundo[c]! + (o[i * 4 + c]! - fundo[c]!) / Math.max(t, 0.4)) * f; a[i * 4 + 3] = t * 255; }
+    }
+    x.putImageData(d, 0, 0); m.bitmap = c.transferToImageBitmap();
+  }
+  if (soltos) {
+    const { width: W, height: H } = m.bitmap, k = W / 1024, c = new OffscreenCanvas(W, H), x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(m.bitmap, 0, 0); const d = x.getImageData(0, 0, W, H), a = d.data, visto = new Uint8Array(W * H);
+    for (let s = 0; s < W * H; s++) { if (visto[s] || a[s * 4 + 3]! < 20) continue; const p = [s], l: number[] = []; visto[s] = 1; while (p.length) { const i = p.pop()!, u = i % W; l.push(i); for (const v of [-W, 0, W]) for (const h of [-1, 0, 1]) { const j = i + v + h; if (j < 0 || j >= W * H || Math.abs((j % W) - u) > 1 || visto[j] || a[j * 4 + 3]! < 20) continue; visto[j] = 1; p.push(j); } } if (l.length < soltos * k * k) for (const i of l) a[i * 4 + 3] = 0; }
+    // o véu quase invisível que sobra em volta do que saiu
+    for (let i = 0; i < W * H; i++) if (!visto[i]) a[i * 4 + 3] = 0;
+    x.putImageData(d, 0, 0); m.bitmap = c.transferToImageBitmap();
+  }
+  if (areas) { const { width: W, height: H } = m.bitmap, c = new OffscreenCanvas(W, H), x = c.getContext('2d')!; contornos(x, areas, W); x.globalCompositeOperation = 'source-in'; x.drawImage(await createImageBitmap(blob), 0, 0, W, H); x.globalCompositeOperation = 'destination-over'; x.drawImage(m.bitmap, 0, 0); m.bitmap = c.transferToImageBitmap(); }
   if (!m.aro && !encaixe) return { erro: 'sem aro', ms }; const arquivo = (await montarMoldura(m.bitmap, { ...(m.aro ? encaixeDe(m.aro) : ({} as Encaixe)), ...encaixe }))!, bytes = new Uint8Array(await arquivo.arrayBuffer()), mol = Moldura.de(await createImageBitmap(arquivo), lerPreparo(bytes)!.encaixe)!;
   // as amostras: a moldura num chão claro e num escuro, e um token com ela
   const L = 520, c = new OffscreenCanvas(L * 3, L), x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; for (const [i, a, b] of [[0, '#b9ae93', '#a89d82'], [1, '#3a4636', '#2f3a2c'], [2, '#8d8672', '#858069']] as const) for (let u = 0; u < L; u += 26) for (let v = 0; v < L; v += 26) { x.fillStyle = (u / 26 + v / 26) % 2 ? a : b; x.fillRect(i * L + u, v, 26, 26); }
@@ -20,11 +75,22 @@ const b64 = async (b: Blob): Promise<string> => { const v = new Uint8Array(await
   // o que saiu, de rosa por cima da imagem original clareada: é por aqui que se vê se um pedaço da moldura foi junto
   const V = 660, o = new OffscreenCanvas(V, V), y = o.getContext('2d', { willReadFrequently: true })!; y.drawImage(m.bitmap, 0, 0, V, V); const fica = y.getImageData(0, 0, V, V).data; y.clearRect(0, 0, V, V); y.drawImage(await createImageBitmap(blob), 0, 0, V, V); const im = y.getImageData(0, 0, V, V), q3 = [240, 20, 160];
   for (let i = 0; i < V * V; i++) { const s = 1 - fica[i * 4 + 3]! / 255; for (let c = 0; c < 3; c++) { const v = 255 * Math.pow(im.data[i * 4 + c]! / 255, 0.55); im.data[i * 4 + c] = v * (1 - s * 0.45) + q3[c]! * s * 0.45; } } y.putImageData(im, 0, 0);
-  return { revisao: await b64(await o.convertToBlob()), ms, kb: Math.round(arquivo.size / 1024), aro: m.aro, borda: m.borda, meio: m.meio, temBrilho: m.temBrilho, pronta: m.pronta, passa: mol.passa, alcance: mol.alcance, arquivo: await b64(arquivo), amostra: await b64(await c.convertToBlob()) };
+  const l = new OffscreenCanvas(1024, Math.round((1024 * m.bitmap.height) / m.bitmap.width)), z = l.getContext('2d')!; z.imageSmoothingQuality = 'high'; z.drawImage(m.bitmap, 0, 0, l.width, l.height);
+  return { limpa: await b64(await l.convertToBlob()), revisao: await b64(await o.convertToBlob()), ms, kb: Math.round(arquivo.size / 1024), aro: m.aro, borda: m.borda, meio: m.meio, temBrilho: m.temBrilho, pronta: m.pronta, passa: mol.passa, alcance: mol.alcance, arquivo: await b64(arquivo), amostra: await b64(await c.convertToBlob()) };
 };
 /** Todas as da lista numa imagem só, na ordem dela: é o que a janela mostra sem baixar as molduras. */
 (window as any).miniaturas = async (): Promise<string> => {
   const { porLinha, lado, linhas } = MINIATURA, c = new OffscreenCanvas(porLinha * lado, linhas * lado), x = c.getContext('2d')!, q = document.createElement('canvas');
   for (const [i, { id }] of PRONTAS.entries()) { const b = await (await fetch(`/prontas/${id}`)).blob(), m = Moldura.de(await createImageBitmap(b), lerPreparo(new Uint8Array(await b.arrayBuffer()))!.encaixe)!; m.miniatura(q, lado); x.drawImage(q, (i % porLinha) * lado, Math.floor(i / porLinha) * lado); m.soltar(); }
   return b64(await c.convertToBlob({ type: 'image/webp', quality: 0.9 }));
+};
+/** O catálogo: todas por tema, com o nome embaixo. É só para o dono consultar; não vai no módulo. */
+(window as any).catalogo = async (): Promise<string> => {
+  document.fonts.add(await new FontFace('Oficina', 'url(/fonte)').load()); const L = 190, B = 34, N = 8, M = 40, T = 64, q = document.createElement('canvas'), alto = M * 2 + 70 + TEMAS.reduce((s, t) => s + T + Math.ceil(PRONTAS.filter((p) => p.tema === t).length / N) * (L + B), 0), c = new OffscreenCanvas(M * 2 + N * L, alto), x = c.getContext('2d')!; x.fillStyle = '#29221d'; x.fillRect(0, 0, c.width, alto); x.textBaseline = 'middle';
+  let y = M; x.fillStyle = '#f1e6d2'; x.font = '34px Oficina'; x.fillText(`Oficina de Tokens: as ${PRONTAS.length} molduras`, M, y + 24); y += 70;
+  for (const t of TEMAS) {
+    const l = PRONTAS.filter((p) => p.tema === t); x.textAlign = 'left'; x.fillStyle = '#e9c37a'; x.font = '25px Oficina'; x.fillText(`${pt[`tema.${t}`]} (${l.length})`, M, y + 36); y += T; x.textAlign = 'center'; x.fillStyle = '#f1e6d2'; x.font = '17px Oficina';
+    for (const [i, p] of l.entries()) { const b = await (await fetch(`/prontas/${p.id}`)).blob(), m = Moldura.de(await createImageBitmap(b), lerPreparo(new Uint8Array(await b.arrayBuffer()))!.encaixe)!, u = M + (i % N) * L, v = y + Math.floor(i / N) * (L + B); m.miniatura(q, L - 14); x.drawImage(q, u + 7, v); x.fillText(p.nome.pt, u + L / 2, v + L + 2); m.soltar(); } y += Math.ceil(l.length / N) * (L + B);
+  }
+  return b64(await c.convertToBlob({ type: 'image/webp', quality: 0.88 }));
 };

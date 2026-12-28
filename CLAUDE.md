@@ -38,7 +38,9 @@ Exatamente como no Iluminura, independentes, cada uma com os seus riscos. A part
 ## Molduras
 
 - Ao tirar o fundo de uma moldura, **nunca perca pedaço do aro**: na dúvida, o recorte guarda. O dono já reclamou disso.
+- **Toda moldura entra com nome e tema.** O dono quer tudo organizado: nome em português e inglês e tema em `src/visual/prontas.ts`, imagem original em `molduras-originais/<tema>/<id>.png`, receita em `ferramentas/molduras.json`, registro em `ORIGENS.md`. `npm run conferir` cobra. Só faça documento para ele dizer o tema se houver dúvida de verdade. O caminho do arquivo pronto (`molduras/<id>.webp`) não muda nunca: os tokens feitos guardam esse caminho.
 - Mexeu no recorte ou em `molduras.json`? Rode `ferramentas/molduras.ts` e olhe cada moldura em chão claro e escuro, e as `revisao-*` (de rosa, o que saiu). Riscos de correção não podem aparecer como pincelada.
+- **No fim, uma conferência só de restos e cortes, em todas as que mudaram:** pedaço do aro que foi cortado, e sobra do fundo que ficou. Olhe também a solidez (a transparência em branco e preto): ponta escura meio transparente não aparece no recorte sozinho.
 
 ## Trabalho
 
