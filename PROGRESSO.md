@@ -37,3 +37,4 @@ Esperar o dono testar no Foundry dele. Ficou para ele decidir: a origem e a lice
 - Navegadores que não sejam da família do Chrome (Firefox, Safari).
 - Mesa digitalizadora e tela de toque: os riscos só foram feitos com o mouse.
 - Tokens Imensos (4 quadrados): a conta é a mesma dos Enormes, que foram testados.
+- Placa de vídeo: os testes rodam sem ela. Nesse caso, guardar um token de 1024 que sai da moldura, com arte de 3000 pontos, para a tela por 0,35 a 0,41 s; o limite do teste é 0,40 s. Rode a parte `travar` com o computador livre: `PARTES=guardar,artes,travar npm run ao-vivo`.
