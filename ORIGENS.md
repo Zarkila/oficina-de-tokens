@@ -11,7 +11,15 @@ Nada entra no módulo sem estar nesta lista.
 | As contas e a tela do token | copiadas e adaptadas do Iluminura, programa do mesmo dono | do dono | `src/modelo`, `src/visual`, `src/tela` |
 | Moldura simples | desenhada por código, vinda do Iluminura | do dono | `src/visual/token.ts` |
 
-Nenhuma imagem vai no módulo. As molduras são instaladas por quem usa.
+| 49 molduras | imagens entregues pelo dono em 28/12/2026, em dois lotes (14 e 35) | **a confirmar com o dono antes de publicar** | `molduras/`; lista abaixo |
+
+### As 49 molduras
+
+O dono entregou as imagens para irem com o módulo. O fundo foi tirado e o tamanho acertado por `ferramentas/molduras.ts`; nada foi desenhado por cima. As imagens inteiras ficam em `molduras-originais/`, fora do git. `miniaturas.webp` é feita das 49.
+
+**Falta saber, antes de publicar:** como cada uma foi feita e com que licença. Duas trazem marcas no fundo da imagem original, que saíram junto com o fundo: `estrela-de-rubi` tem um texto que parece endereço de site ("WWW.ART…COM"), e `teias-e-rubis`, algo que parece uma assinatura.
+
+`ankh-celeste`, `fogo-fatuo`, `lanterna-e-ossos`, `mascarada`, `meandro-dourado`, `mil-olhos`, `olho-carmesim`, `pergaminho-e-reliquias`, `presas-do-deserto`, `rosa-rubra`, `runas-de-bronze`, `sol-em-brasa`, `tempestade-rubra`, `veu-da-coruja`, `penas-e-garras`, `ossos-e-cogumelos`, `estrelas-partidas`, `olhos-de-rubi`, `laminas-gemeas`, `teias-e-rubis`, `ouro-lascado`, `corrente-de-espinhos`, `cetro-da-lua`, `runas-em-chamas`, `orbe-celeste`, `galhada-e-musgo`, `cipos-dourados`, `ramo-dourado`, `coroa-do-cervo`, `espinhos-em-brasa`, `estrela-de-rubi`, `cajado-de-ambar`, `ferro-antigo`, `losangos-de-luz`, `cranios-e-fumaca`, `fases-da-lua`, `aro-de-espigoes`, `sois-e-luas`, `asas-de-sangue`, `garras-de-lava`, `chifres-acorrentados`, `gelo-e-fogo`, `quatro-elementos`, `nevoa-astral`, `via-lactea`, `nebulosa-de-bronze`, `rio-celeste`, `cristal-da-noite`, `salpicos-cosmicos`.
 
 ## Só para montar e testar (não vai no módulo)
 
