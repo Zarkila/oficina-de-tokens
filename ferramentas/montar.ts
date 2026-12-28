@@ -12,7 +12,7 @@ cpSync(join(raiz, 'src/fontes'), join(casa, 'fontes'), { recursive: true, filter
 copyFileSync(join(raiz, 'src/fontes/LICENCA-alegreya-sans.txt'), join(casa, 'licencas/alegreya-sans.txt')); copyFileSync(join(raiz, 'node_modules/preact/LICENSE'), join(casa, 'licencas/preact.txt'));
 writeFileSync(join(casa, 'module.json'), JSON.stringify({
   id: 'oficina-de-tokens', title: 'Oficina de Tokens', version, authors: [{ name: 'Zarkila' }],
-  description: 'Faz o token de um ator a partir da imagem da ficha ou de outra: encaixe a arte na moldura e guarde. / Makes an actor’s token from the sheet’s image or another one: fit the art in a frame and save.',
+  description: 'Faz o token de um ator a partir da imagem da ficha ou de outra: encaixe a arte na moldura, tire o fundo e deixe uma parte sair do aro. / Makes an actor’s token from the sheet’s image or another one: fit the art in a frame, remove the background and let a part break out of the ring.',
   compatibility: { minimum: '14', verified: '14.371' }, esmodules: ['scripts/principal.js'], styles: ['styles/fora.css'],
 }, null, 2) + '\n');
 zipar(casa, join(dist, `oficina-de-tokens-${version}.zip`), 'oficina-de-tokens'); console.log('montado:', casa);
