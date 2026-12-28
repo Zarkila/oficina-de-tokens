@@ -9,7 +9,7 @@ O dono é mestre de RPG e não programa. Português do Brasil, simples. Decida a
 ## Limites
 
 - **Iluminura: só leia.** Não altere, não rode git e não crie nada lá. Trabalhe só nesta pasta.
-- **Não copie nada da pasta `referencia` do Iluminura**: molduras e artes de lá são particulares. Nada de arte de livro oficial.
+- **Não copie nada da pasta `referencia` do Iluminura**: molduras e artes de lá são particulares. Nada de arte de livro oficial. As molduras que vão no módulo são só as que o dono entregou para isso (`molduras/`, registradas em `ORIGENS.md`); as imagens inteiras ficam em `molduras-originais/`, fora do git.
 - **Nunca escreva nos mundos nem nos módulos do dono.** Teste no Foundry separado de `testes/foundry-separado.ts`. A licença pode ser copiada para esse teste, e a cópia é apagada no fim.
 - **Não publique nada**, não crie repositório na internet e não escolha a licença do módulo sem ele pedir.
 - Commits pequenos, em português, só no nome dele, sem `Co-Authored-By` e sem link de sessão. O gancho `commit-msg` confere.
@@ -24,7 +24,8 @@ O dono é mestre de RPG e não programa. Português do Brasil, simples. Decida a
 - Não pode travar o Foundry: conta pesada vai para `src/visual/trabalhador.ts`.
 - Nunca altere nem apague a imagem original. Nunca atualize tokens do mapa sem perguntar.
 - Token: WebP transparente, aro em 512, ou 1024 para Enormes e Imensas. O que sai da moldura usa imagem com o dobro do aro e escala 2. Nenhum gira sozinho, e o anel dinâmico fica desligado.
-- Gravar só em `Data/oficina-de-tokens`. Quem não tem permissão recebe um aviso claro, não um erro.
+- **Jogador e mestre usam igual.** Quem não pode enviar arquivos guarda pelo computador de um mestre (`src/foundry/ponte.ts`). O que chega de outro computador é sempre conferido antes de gravar. Teste tudo que for novo também como jogador comum.
+- Gravar só em `Data/oficina-de-tokens`. Quem não pode algo recebe um aviso claro, não um erro.
 - O que vem de fora entra em `ORIGENS.md`, com a licença.
 
 ## As duas ferramentas
@@ -33,6 +34,11 @@ Exatamente como no Iluminura, independentes, cada uma com os seus riscos. A part
 
 - **Tirar o fundo:** acha a criatura sozinho assim que abre. Correção com riscos curtos "Tirar" e "Manter", "Laço" e "Pincel exato"; "Como fica", "Voltar à sugestão". Depois dá para corrigir o recorte ou pôr o fundo de volta.
 - **Sair da moldura:** "Soltar a parte de cima" (linha com bolinhas). Para separar do fundo, a tela começa vazia, com riscos "Criatura" e "Fundo"; o contorno sai só desses riscos e funciona também em arte sem fundo. Pincel "Na frente", "Atrás" e "Apagar", com tamanho, suavidade e "Só dentro do contorno". Aproximar a vista, linha tracejada do limite, avisos de parte cortada ou que passou do limite, "Voltar ao token comum".
+
+## Molduras
+
+- Ao tirar o fundo de uma moldura, **nunca perca pedaço do aro**: na dúvida, o recorte guarda. O dono já reclamou disso.
+- Mexeu no recorte ou em `molduras.json`? Rode `ferramentas/molduras.ts` e olhe cada moldura em chão claro e escuro, e as `revisao-*` (de rosa, o que saiu). Riscos de correção não podem aparecer como pincelada.
 
 ## Trabalho
 
