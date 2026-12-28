@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const APP = process.env.FOUNDRY_APP ?? join(homedir(), 'Downloads/FoundryVTT-Linux-14.371/resources/app'), DELE = process.env.FOUNDRY_DADOS ?? join(homedir(), '.local/share/FoundryVTT');
 /** Cada teste tem a sua pasta e a sua porta: dois podem rodar ao mesmo tempo. */
-const QUAL = process.env.PROVA ?? 'foundry', AQUI = join(import.meta.dirname, '../dist-teste', QUAL), PORTA = QUAL === 'foundry' ? 30078 : 30079; export const DADOS = join(AQUI, 'dados'), SITE = `http://localhost:${PORTA}`, MUNDO = 'prova';
+const QUAL = process.env.PROVA ?? 'foundry', AQUI = join(import.meta.dirname, '../dist-teste', QUAL), PORTA = { foundry: 30078, molduras: 30080, jogador: 30081 }[QUAL] ?? 30079; export const DADOS = join(AQUI, 'dados'), SITE = `http://localhost:${PORTA}`, MUNDO = 'prova';
 const LICENCA = join(DADOS, 'Config/license.json'), espera = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 let servidor: ChildProcess | null = null;
 const semLicenca = (): void => rmSync(LICENCA, { force: true });
