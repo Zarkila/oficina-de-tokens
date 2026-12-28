@@ -31,7 +31,6 @@ Esperar o dono testar no Foundry dele. Ficou para ele decidir: a origem e a lice
 
 ## Não testado
 
-- Conferência das 83 em chão escuro: feita nas 48 primeiras por ordem alfabética (até `meandro-dourado`). As outras 35 foram vistas em chão claro, no catálogo e pelas medidas de cortes.
 - No Foundry do dono, com os módulos dele.
 - Jogador e mestre em computadores diferentes, pela internet: no teste, os dois estavam neste computador.
 - Outros sistemas além do dnd5e, e fichas de modelo antigo.
