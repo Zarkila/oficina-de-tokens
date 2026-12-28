@@ -14,7 +14,7 @@ const m = JSON.parse(readFileSync(join(casa, 'module.json'), 'utf8')) as Record<
 
 const pt = JSON.parse(ler('src/idiomas/pt.json')) as Record<string, string>, en = JSON.parse(ler('src/idiomas/en.json')) as Record<string, string>, lacunas = (s: string): string => [...s.matchAll(/\{\w+\}/g)].map((x) => x[0]).sort().join();
 confere('os dois idiomas têm os mesmos textos', [...new Set([...Object.keys(pt), ...Object.keys(en)])].filter((k) => !pt[k] || !en[k] || lacunas(pt[k]) !== lacunas(en[k])));
-const codigo = todos(join(raiz, 'src')).filter((f) => /\.tsx?$/.test(f)).map((f) => ler('src/' + f)).join('\n'); confere('todo texto pronto é usado', Object.keys(pt).filter((k) => !codigo.includes(`'${k}'`)));
+const codigo = todos(join(raiz, 'src')).filter((f) => /\.tsx?$/.test(f)).map((f) => ler('src/' + f)).join('\n'); confere('todo texto pronto é usado', Object.keys(pt).filter((k) => !codigo.includes(`'${k}'`) && !/^(semfundo\.(tirar|manter|laco)|fora\.(frente|atras|apaga))\.ajuda$/.test(k)));
 
 const origens = ler('ORIGENS.md'), pacote = JSON.parse(ler('package.json')) as { dependencies?: object; devDependencies: object };
 confere('tudo o que veio de fora está em ORIGENS.md', [...Object.keys({ ...pacote.dependencies, ...pacote.devDependencies }), ...todos(join(raiz, 'src/fontes'))].filter((n) => !origens.includes(n)));

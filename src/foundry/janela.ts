@@ -3,9 +3,10 @@ import { h, render } from 'preact';
 import { t } from '../idiomas/idioma.ts';
 import { ladoDoToken, saiDaMoldura } from '../modelo/token.ts';
 import type { ArquivoDeImagem, Token } from '../modelo/tipos.ts';
-import { esquecerArtes } from '../tela/artes.ts';
+import { esquecerArtes, LADO_DA_MASCARA } from '../tela/artes.ts';
 import folha from '../tela/tela.css';
 import { JanelaDoToken, type Trabalho } from '../tela/token.tsx';
+import { Mascara } from '../visual/fora.ts';
 import { fecharOficina } from '../visual/oficina.ts';
 import { desenharToken, type Arte, type Moldura } from '../visual/token.ts';
 import { guardarArte, guardarToken, usouMoldura } from './arquivos.ts';
@@ -23,7 +24,7 @@ function criarClasse(): any {
   return class OficinaDeTokens extends foundry.applications.api.ApplicationV2 {
     static DEFAULT_OPTIONS = { classes: ['oficina-de-tokens'], window: { icon: 'fa-solid fa-circle-user', resizable: true, contentClasses: ['oficina-de-tokens-miolo'] } };
     ator: any; mudou = false; perguntando = false; raiz: ShadowRoot | null = null;
-    constructor(ator: any) { super({ id: 'oficina-de-tokens-' + ator.uuid.replaceAll('.', '-'), position: { width: Math.min(1010, innerWidth - 40), height: Math.min(760, innerHeight - 40) } }); this.ator = ator; }
+    constructor(ator: any) { super({ id: 'oficina-de-tokens-' + ator.uuid.replaceAll('.', '-'), position: { width: Math.min(1100, innerWidth - 40), height: Math.min(870, innerHeight - 40) } }); this.ator = ator; }
     get title(): string { return t('janela.titulo', { nome: this.ator.name }); }
     /** Os desenhos e as letras são desta janela do navegador: ela não se solta para outra. */
     _canDetach(): boolean { return false; }
@@ -37,7 +38,7 @@ function criarClasse(): any {
 
     async guardar(k: Token, a: ArquivoDeImagem, arte: Arte, m: Moldura, trocarRetrato: boolean): Promise<void> {
       const { ator } = this, impede = impedimento(ator); if (impede) throw new Error(impede); // a permissão pode ter mudado com a janela aberta
-      const maior = saiDaMoldura(k), lado = ladoDoToken(casasDe(ator)), imagem = await desenharToken(lado, k, arte, m, null, maior).convertToBlob({ type: 'image/webp', quality: 0.93 });
+      const maior = saiDaMoldura(k), lado = ladoDoToken(casasDe(ator)), imagem = await desenharToken(lado, k, arte, m, maior ? new Mascara(a, LADO_DA_MASCARA).por(k.fora) : null, maior).convertToBlob({ type: 'image/webp', quality: 0.93 });
       const caminho = await guardarArte(a.arquivo), src = await guardarToken(ator.name, imagem); await porNaFicha(ator, { ...k, arte: caminho }, src, maior, trocarRetrato ? caminho : null);
       usouMoldura(k.moldura, k.aro); this.mudou = false; ui.notifications.info(t('feito.guardado', { nome: ator.name })); await this.close(); const l = comOutraImagem(ator, src);
       if (l.length && await perguntarDoMapa(ator.name, l, 'mapa.pergunta.um', 'mapa.pergunta')) { await atualizarNoMapa(l, src, maior); ui.notifications.info(t('feito.mapa', { n: quantos(l) })); }
@@ -46,9 +47,11 @@ function criarClasse(): any {
       const { ator } = this; const l = comImagemNossa(ator); await voltarAoAntigo(ator); this.mudou = false; ui.notifications.info(t('feito.antigo', { nome: ator.name })); await this.close();
       if (l.length && await perguntarDoMapa(ator.name, l, 'mapa.antigo.um', 'mapa.antigo')) { await voltarNoMapa(ator, l); ui.notifications.info(t('feito.mapa', { n: quantos(l) })); }
     }
+    /** Depois da pergunta, o teclado volta para cá: solto no Foundry, um Espaço pausaria o jogo. A pergunta leva um instante para sair da frente. */
+    focar(): void { const faz = (): void => this.raiz?.querySelector<HTMLElement>('.encaixe canvas,button')?.focus({ preventScroll: true }); faz(); setTimeout(() => { if (document.activeElement === document.body) faz(); }, 400); }
     /** Fechar com algo por guardar pergunta antes, venha do botão, do X ou do Esc. */
     async close(o: Record<string, unknown> = {}): Promise<any> {
-      if (this.mudou && !o.semPerguntar) { if (this.perguntando) return this; this.perguntando = true; const vai = await perguntar(t('sair.titulo'), [t('sair.pergunta')], t('sair.sim'), t('sair.nao')); this.perguntando = false; if (!vai) return this; this.mudou = false; }
+      if (this.mudou && !o.semPerguntar) { if (this.perguntando) return this; this.perguntando = true; const vai = await perguntar(t('sair.titulo'), [t('sair.pergunta')], t('sair.sim'), t('sair.nao')); this.perguntando = false; if (!vai) { this.focar(); return this; } this.mudou = false; }
       return super.close(o);
     }
     _onClose(o: unknown): void { super._onClose(o); const lugar = this.raiz?.querySelector('.lugar'); if (lugar) render(null, lugar); this.raiz = null; abertas.delete(this); if (!abertas.size) { fecharOficina(); esquecerArtes(); } }

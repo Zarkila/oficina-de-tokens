@@ -37,3 +37,5 @@ button.quadro{cursor:pointer}button.quadro:hover{border-color:var(--suave);backg
 @container (max-width:760px){.token{padding:14px}.token .ajustes{flex-basis:270px}.mesa-do-token{gap:14px}.quadros{gap:12px}}
 @container (max-width:560px){.mesa-do-token,.quadros{flex-direction:column;overflow:auto}.quadros{align-items:center}.quadro{width:100%;flex:none}.token .encaixe{flex:none;height:62cqw}.token .ajustes{flex:none;overflow:visible;margin-right:0;padding-right:2px}.token .pe{flex-wrap:wrap}}
 .conferencia svg{flex:none}
+/* as duas ferramentas */
+.escolha .nome{display:block;margin-bottom:7px}.token .fora .encaixe canvas{cursor:none}.token .fora :is(.tem-fundo,.da-riscos){padding:11px 12px;border:1px solid var(--linha);border-radius:9px}
