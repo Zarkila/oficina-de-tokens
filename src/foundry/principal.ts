@@ -1,11 +1,12 @@
 /** Por onde o módulo entra no Foundry: os botões, as pastas e a guarda contra o anel dinâmico. */
 import { t } from '../idiomas/idioma.ts';
-import { prepararPastas, registrar } from './arquivos.ts';
+import { registrar } from './arquivos.ts';
 import { ehNosso } from './ficha.ts';
 import { abrirOficina } from './janela.ts';
+import { atender, prepararPastas } from './ponte.ts';
 
 const ICONE = 'fa-solid fa-circle-user';
-Hooks.once('init', registrar);
+Hooks.once('init', atender); Hooks.once('setup', registrar);
 Hooks.once('ready', () => void prepararPastas());
 
 // a lista de atores e os compêndios de atores: botão direito

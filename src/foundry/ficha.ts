@@ -1,7 +1,7 @@
 /** O que se lê e se grava no ator. A imagem original nunca é tocada: o token é sempre um arquivo novo. */
 import { SAI } from '../modelo/token.ts';
 import type { Token } from '../modelo/tipos.ts';
-import { MODULO, PASTA } from './arquivos.ts';
+import { MODULO, PASTA } from './ponte.ts';
 
 /** Como era o token antes: a imagem com a escala e o encaixe dela, a trava de giro, o anel dinâmico e o sorteio de imagens. */
 interface Aparencia { texture: Record<string, unknown>; lockRotation: boolean; ring: Record<string, unknown>; randomImg?: boolean }
@@ -34,6 +34,8 @@ export async function porNaFicha(ator: any, k: Token, src: string, maior: boolea
   const antigo: Antigo = segue ? ler<Antigo>(ator, 'antigo')! : aparenciaDe(atual); if (retrato && retrato !== ator.img) antigo.retrato = { era: antigo.retrato?.era ?? ator.img, ficou: retrato };
   await ator.update({ prototypeToken: { ...nova(src, maior), randomImg: false }, ...(retrato && { img: retrato }), ...guarda('ajuste', { versao: 1, token: k }), ...guarda('antigo', antigo), [`flags.${MODULO}.feito`]: src });
 }
+/** O Foundry só deixa ligar o sorteio de imagens, ou um caminho com *, quem pode olhar as pastas dele. */
+export const soOMestreDevolve = (ator: any): boolean => { const a = ler<Antigo>(ator, 'antigo'); return !!a && !game.user.can('FILES_BROWSE') && (!!a.randomImg || String(a.texture?.src).includes('*')); };
 /** O ajuste continua guardado: dá para abrir de novo e refazer. */
 export async function voltarAoAntigo(ator: any): Promise<void> {
   const a = ler<Antigo>(ator, 'antigo'); if (!a) return; const { retrato, ...token } = a;
@@ -45,6 +47,8 @@ interface NaCena { cena: any; tokens: any[] }
 const achar = (ator: any, serve: (d: any) => boolean): NaCena[] => (ator.pack ? [] : game.scenes.contents).map((cena: any) => ({ cena, tokens: cena.tokens.filter((d: any) => d.actorId === ator.id && d.canUserModify(game.user, 'update') && serve(d)) })).filter((x: NaCena) => x.tokens.length);
 export const comOutraImagem = (ator: any, src: string): NaCena[] => achar(ator, (d) => d.texture.src !== src);
 export const comImagemNossa = (ator: any): NaCena[] => achar(ator, (d) => ehNosso(d.texture.src));
+/** Os nomes das cenas, só das que esta pessoa pode ver: o nome de uma cena que o jogador não conhece estragaria a surpresa. */
+export const cenasDe = (l: NaCena[]): string => l.filter(({ cena }) => cena.visible).map(({ cena }) => (game.user.isGM ? cena.name : cena.navName || cena.name)).join(', ');
 export const quantos = (l: NaCena[]): number => l.reduce((n, x) => n + x.tokens.length, 0);
 /** Cada um guarda como era: criaturas iguais podem estar com imagens diferentes no mapa. */
 export async function atualizarNoMapa(l: NaCena[], src: string, maior: boolean): Promise<void> {

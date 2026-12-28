@@ -1,24 +1,14 @@
 /** Lê e grava nos dados do Foundry. Tudo o que o módulo grava fica numa pasta própria, fora da pasta do módulo: atualizar o módulo não apaga nada. Nunca grava por cima de uma imagem do mestre. */
-import { t } from '../idiomas/idioma.ts';
-import { marcaDe, nomeDeArquivo } from '../modelo/tipos.ts';
+import { idioma, t } from '../idiomas/idioma.ts';
+import { lerPreparo, RECORTE_NOVO, type Encaixe, type Recorte } from '../modelo/moldura.ts';
+import { marcaDe } from '../modelo/tipos.ts';
+import { montarMoldura } from '../visual/moldura.ts';
+import { pedir } from '../visual/oficina.ts';
+import { PRONTAS } from '../visual/prontas.ts';
 import { Moldura } from '../visual/token.ts';
+import { arquivosDeMoldura, enviar, escolhedor, MODULO, registrarOpcao } from './ponte.ts';
 
-export const MODULO = 'oficina-de-tokens', PASTA = 'oficina-de-tokens';
-type Parte = 'tokens' | 'artes' | 'molduras';
-const escolhedor = (): any => foundry.applications.apps.FilePicker.implementation;
-
-/** Só o mestre pode criar pasta no Foundry. Por isso elas são feitas quando ele entra no mundo, e servem para todos. */
-export async function prepararPastas(): Promise<void> {
-  if (!game.user.isGM) return;
-  for (const p of [PASTA, ...['tokens', 'artes', 'molduras'].map((x) => `${PASTA}/${x}`)]) {
-    try { await escolhedor().browse('data', p); } catch { try { await escolhedor().createDirectory('data', p); } catch (e) { console.warn('oficina-de-tokens | pasta', p, e); } }
-  }
-}
-async function enviar(parte: Parte, nome: string, blob: Blob): Promise<string> {
-  await prepararPastas(); // o mestre pode ter apagado uma delas com o mundo aberto
-  const r = await escolhedor().upload('data', `${PASTA}/${parte}`, new File([blob], nome, { type: blob.type }), {}, { notify: false });
-  if (!r?.path) throw new Error(t('erro.enviar')); return r.path as string;
-}
+const DELES = 'molduras-tiradas', MINHAS = 'molduras-que-tirei';
 const bytesDe = async (b: Blob): Promise<Uint8Array> => new Uint8Array(await b.arrayBuffer());
 
 // ------------------------------------------------ artes
@@ -45,32 +35,52 @@ export function lerArte(arquivo: string): Promise<Blob> {
 }
 /** Põe no Foundry a arte que veio do computador. Devolve o caminho dela. */
 export async function guardarArte(arquivo: string): Promise<string> {
-  const f = novas.get(arquivo); if (!f) return arquivo; const fim = /\.(png|jpe?g|webp|avif|gif|bmp|svg)$/i.exec(f.name)?.[1]?.toLowerCase() ?? 'png';
-  const caminho = await enviar('artes', `${nomeDeArquivo(f.name.replace(/\.\w+$/, ''), 'arte')}-${arquivo.slice(5, 13)}.${fim}`, f); novas.delete(arquivo); return caminho;
+  const f = novas.get(arquivo); if (!f) return arquivo; const svg = /svg/.test(f.type) || /\.svg$/i.test(f.name); // um SVG pode trazer código: o mestre só grava por outra pessoa a imagem já desenhada
+  const caminho = await enviar('artes', f.name.replace(/\.\w+$/, ''), svg ? game.user.can('FILES_UPLOAD') ? new Blob([f], { type: 'image/svg+xml' }) : await doSvg(f) : f); novas.delete(arquivo); return caminho;
 }
 /** O nome leva a marca do conteúdo: um token novo nunca muda, sem perguntar, a imagem de um que já está num mapa. */
-export async function guardarToken(nome: string, blob: Blob): Promise<string> { return enviar('tokens', `${nomeDeArquivo(nome, 'token')}-${marcaDe(await bytesDe(blob))}.${blob.type === 'image/webp' ? 'webp' : 'png'}`, blob); }
+export const guardarToken = (nome: string, blob: Blob): Promise<string> => enviar('tokens', nome, blob);
 
 // ------------------------------------------------ molduras
-export interface MolduraInstalada { id: string; nome: string }
-/** O Foundry não deixa um módulo apagar arquivo. "Tirar" só esconde a moldura da lista; o arquivo continua na pasta. */
-const TIRADAS = 'molduras-tiradas', tiradas = (): string[] => game.settings.get(MODULO, TIRADAS) ?? [];
-export const registrar = (): void => { game.settings.register(MODULO, TIRADAS, { scope: 'world', config: false, type: Array, default: [] }); game.settings.register(MODULO, 'ultima', { scope: 'client', config: false, type: Object, default: {} }); };
-export const podeTirarMoldura = (): boolean => game.user.isGM;
-const nomeDa = (id: string): string => { const n = decodeURIComponent(id.split('/').at(-1)!).replace(/\.\w+$/, '').replace(/-[A-Za-z0-9]{8}$/, '').replace(/-/g, ' '); return n.charAt(0).toUpperCase() + n.slice(1); };
-export async function molduras(): Promise<MolduraInstalada[]> {
-  if (!game.user.can('FILES_BROWSE')) return []; const r = await escolhedor().browse('data', `${PASTA}/molduras`).catch(() => null), fora = new Set(tiradas());
-  return ((r?.files ?? []) as string[]).filter((f) => /\.(png|webp)$/i.test(f) && !fora.has(f)).map((id) => ({ id, nome: nomeDa(id) })).sort((a, b) => a.nome.localeCompare(b.nome));
+export interface MolduraInstalada { id: string; nome: string; /** só nas que vêm com o módulo: o lugar dela na imagem das miniaturas */ vez?: number }
+/** O Foundry não deixa um módulo apagar arquivo. "Tirar" só esconde a moldura da lista; o arquivo continua na pasta. O mestre tira da lista de todos; um jogador, só da dele. */
+const tiradas = (): string[] => [...(game.settings.get(MODULO, DELES) ?? []), ...(game.settings.get(MODULO, MINHAS) ?? [])], minhas = (): string => (game.user.isGM ? DELES : MINHAS);
+export const registrar = (): void => { for (const [qual, scope] of [[DELES, 'world'], [MINHAS, 'user']]) game.settings.register(MODULO, qual, { scope, config: false, type: Array, default: [] }); game.settings.register(MODULO, 'ultima', { scope: 'client', config: false, type: Object, default: {} }); registrarOpcao(); };
+export const nomeDa = (id: string): string => { const n = decodeURIComponent(id.split('/').at(-1)!).replace(/\.\w+$/, '').replace(/-[A-Za-z0-9]{8}$/, '').replace(/-/g, ' '); return n.charAt(0).toUpperCase() + n.slice(1); };
+/** As que vêm com o módulo ficam na pasta dele: não se tiram da lista, e ajustar uma cria uma cópia. */
+const DO_MODULO = `modules/${MODULO}/molduras/`;
+export const ehDoModulo = (id: string): boolean => id.startsWith(DO_MODULO);
+export const molduraPronta = (): MolduraInstalada[] => PRONTAS.map((p, vez) => ({ id: `${DO_MODULO}${p.id}.webp`, nome: p.nome[idioma()], vez })).sort((a, b) => a.nome.localeCompare(b.nome));
+/** Todas elas numa imagem só, para a lista abrir sem baixar as molduras inteiras. A ordem é a de `PRONTAS`. */
+export const MINIATURAS = `${DO_MODULO}miniaturas.webp`;
+/** As que alguém instalou neste mundo, menos as que saíram da lista. */
+export async function molduras(): Promise<MolduraInstalada[]> { const todas = await arquivosDeMoldura(), fora = new Set(tiradas()); return todas.filter((f) => /\.(png|webp|jpg)$/i.test(f) && !fora.has(f)).map((id) => ({ id, nome: nomeDa(id) })).sort((a, b) => a.nome.localeCompare(b.nome)); }
+const baixar = async (id: string): Promise<Blob | null> => { const r = await fetch(id).catch(() => null); return r?.ok ? r.blob() : null; };
+export async function lerMoldura(id: string): Promise<Moldura | null> { const b = await baixar(id); return b && Moldura.de(await createImageBitmap(b), lerPreparo(await bytesDe(b))?.encaixe); }
+
+/** Uma moldura aberta no preparo. `original`: o caminho dela, se já está no Foundry. `troca`: a que sai da lista quando esta entra. */
+export interface Fonte { chave: string; nome: string; blob: Blob; figura: ImageBitmap; original: string | null; recorte: Recorte; encaixe: Encaixe | null; troca: string | null }
+const mostrar = (id: string): Promise<unknown> | null => { const l: string[] = game.settings.get(MODULO, minhas()) ?? []; return l.includes(id) ? game.settings.set(MODULO, minhas(), l.filter((x) => x !== id)) : null; };
+/** A que já vem sem fundo, com o furo aberto e o aro ocupando a imagem, entra direto. As outras voltam como `Fonte`, para o preparo. */
+export async function receberMoldura(f: File): Promise<string | Fonte> {
+  const b = await bytesDe(f), marca = marcaDe(b), png = b[0] === 0x89 && b[1] === 0x50, webp = b[0] === 0x52 && b[8] === 0x57 && b[9] === 0x45, nome = f.name.replace(/\.\w+$/, ''); let figura = await createImageBitmap(f).catch(() => null), blob: Blob = f; if (!figura || figura.width < 64 || figura.height < 64) throw new Error(t('erro.moldura'));
+  const jaFeita = lerPreparo(b), direto = async (): Promise<string> => { const id = await enviar('molduras', nome, f); await mostrar(id); return id; }; if (jaFeita && (png || webp)) return direto(); // veio de outro mundo, já preparada
+  const comum = png || webp ? Moldura.de(figura) : null; if (b.length > 4e6 || !(png || webp || f.type === 'image/jpeg')) { const e = Math.min(1, 1400 / Math.max(figura.width, figura.height)), c = new OffscreenCanvas(Math.round(figura.width * e), Math.round(figura.height * e)), x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(figura, 0, 0, c.width, c.height); blob = await c.convertToBlob({ type: 'image/webp', quality: 0.95 }); figura.close(); figura = await createImageBitmap(blob); }
+  if (comum) { const r = await pedir({ tipo: 'moldura', chave: marca, blob, ...RECORTE_NOVO }); r.bitmap.close(); if (r.pronta && r.aro && r.aro.fora > r.aro.alcance * 0.88) return direto(); }
+  return { chave: marca, nome: nome.replace(/[-_]+/g, ' ').trim(), blob, figura, original: null, recorte: RECORTE_NOVO, encaixe: null, troca: null };
 }
-export async function lerMoldura(id: string): Promise<Moldura | null> { const r = await fetch(id).catch(() => null); return r?.ok ? Moldura.de(await createImageBitmap(await r.blob())) : null; }
-/** Confere se a imagem tem um furo fechado antes de guardar. */
-export async function instalarMoldura(f: File): Promise<string> {
-  const b = await bytesDe(f), png = b[0] === 0x89 && b[1] === 0x50, webp = b[0] === 0x52 && b[8] === 0x57 && b[9] === 0x45; if (!png && !webp) throw new Error(t('erro.moldura'));
-  const figura = await createImageBitmap(f).catch(() => null); if (!figura) throw new Error(t('erro.moldura')); if (!Moldura.de(figura)) throw new Error(t('token.moldura.sem-furo'));
-  const id = await enviar('molduras', `${nomeDeArquivo(f.name.replace(/\.\w+$/, ''), 'moldura')}-${marcaDe(b).slice(0, 8)}.${png ? 'png' : 'webp'}`, f);
-  if (tiradas().includes(id) && podeTirarMoldura()) await game.settings.set(MODULO, TIRADAS, tiradas().filter((x) => x !== id)); return id;
+/** Abre de novo uma moldura da lista: com a imagem de antes do recorte e tudo o que foi corrigido, ou só ela mesma, se veio pronta. */
+export async function reabrirMoldura(id: string, nome: string): Promise<Fonte> {
+  const b = await baixar(id); if (!b) throw new Error(t('erro.moldura-sumiu')); const p = lerPreparo(await bytesDe(b)), antes = p?.de ? await baixar(p.de.original) : null, blob = antes ?? b, troca = ehDoModulo(id) ? null : id;
+  return { chave: marcaDe(await bytesDe(blob)), nome, blob, figura: await createImageBitmap(blob), original: antes ? p!.de!.original : id, recorte: antes ? p!.de!.recorte : RECORTE_NOVO, encaixe: antes ? p!.de!.encaixe : p?.encaixe ?? null, troca };
 }
-export const tirarMoldura = async (id: string): Promise<void> => { await game.settings.set(MODULO, TIRADAS, [...new Set([...tiradas(), id])]); };
+/** Guarda a moldura preparada: só a parte da imagem em que há alguma coisa, com o preparo dentro do arquivo. A imagem de antes vai junto, para dar para corrigir depois. */
+export async function guardarMoldura(f: Fonte, nome: string, pronta: ImageBitmap, encaixe: Encaixe, recorte: Recorte, aMao: boolean): Promise<string> {
+  let { original } = f; if (!original) original = await enviar('molduras/originais', nome, f.blob).catch(() => null); // sem ela a moldura funciona igual; só não reabre com o fundo
+  const inteira = await montarMoldura(pronta, encaixe, original ? { original, recorte, encaixe: aMao ? encaixe : null } : undefined); if (!inteira) throw new Error(t('erro.moldura-vazia'));
+  const id = await enviar('molduras', nome, inteira); await mostrar(id); if (f.troca && f.troca !== id) await tirarMoldura(f.troca); return id;
+}
+export const tirarMoldura = async (id: string): Promise<void> => { await game.settings.set(MODULO, minhas(), [...new Set([...(game.settings.get(MODULO, minhas()) ?? []), id])]); };
 
 /** A moldura do último token guardado neste navegador: os próximos começam com ela. */
 export const molduraEmUso = (): { moldura?: string; aro?: string } => game.settings.get(MODULO, 'ultima') ?? {};

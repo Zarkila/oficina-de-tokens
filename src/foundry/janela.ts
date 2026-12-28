@@ -10,14 +10,15 @@ import { Mascara } from '../visual/fora.ts';
 import { fecharOficina } from '../visual/oficina.ts';
 import { desenharToken, type Arte, type Moldura } from '../visual/token.ts';
 import { guardarArte, guardarToken, usouMoldura } from './arquivos.ts';
-import { ajusteDe, atualizarNoMapa, casasDe, comImagemNossa, comOutraImagem, imagemDaFicha, porNaFicha, quantos, temAntigo, voltarAoAntigo, voltarNoMapa } from './ficha.ts';
+import { porQueNaoGuarda } from './ponte.ts';
+import { ajusteDe, atualizarNoMapa, casasDe, cenasDe, comImagemNossa, comOutraImagem, imagemDaFicha, soOMestreDevolve, porNaFicha, quantos, temAntigo, voltarAoAntigo, voltarNoMapa } from './ficha.ts';
 
 const avisar = (texto: string): void => { ui.notifications.warn(texto); };
 const limpo = (s: string): string => foundry.utils.escapeHTML(s);
 /** As perguntas saem na janela de confirmação do próprio Foundry. O "não" já vem marcado. */
 const perguntar = (titulo: string, linhas: string[], sim: string, nao: string): Promise<boolean> => foundry.applications.api.DialogV2.confirm({ window: { title: titulo, icon: 'fa-solid fa-circle-user' }, position: { width: 460 }, content: linhas.map((l) => `<p>${limpo(l)}</p>`).join(''), yes: { label: sim, default: false }, no: { label: nao, default: true }, rejectClose: false }).then((r: unknown) => r === true);
 type NaCena = ReturnType<typeof comOutraImagem>;
-const perguntarDoMapa = (nome: string, l: NaCena, um: 'mapa.pergunta.um' | 'mapa.antigo.um', varios: 'mapa.pergunta' | 'mapa.antigo'): Promise<boolean> => { const n = quantos(l); return perguntar(t('mapa.titulo'), [t(n === 1 ? um : varios, { nome, n }), t('mapa.cenas', { cenas: l.map((x) => x.cena.name).join(', ') })], t(varios === 'mapa.antigo' ? 'mapa.antigo.sim' : 'mapa.sim'), t('mapa.nao')); };
+const perguntarDoMapa = (nome: string, l: NaCena, um: 'mapa.pergunta.um' | 'mapa.antigo.um', varios: 'mapa.pergunta' | 'mapa.antigo'): Promise<boolean> => { const n = quantos(l), cenas = cenasDe(l); return perguntar(t('mapa.titulo'), [t(n === 1 ? um : varios, { nome, n }), ...(cenas ? [t('mapa.cenas', { cenas })] : [])], t(varios === 'mapa.antigo' ? 'mapa.antigo.sim' : 'mapa.sim'), t('mapa.nao')); };
 
 const abertas = new Set<unknown>();
 function criarClasse(): any {
@@ -37,14 +38,14 @@ function criarClasse(): any {
     trabalho(): Trabalho { const { ator } = this; return { nome: ator.name, casas: casasDe(ator), retrato: imagemDaFicha(ator), inicio: ajusteDe(ator), temAntigo: temAntigo(ator), guardar: (k, a, arte, m, r) => this.guardar(k, a, arte, m, r), voltarAoAntigo: () => this.voltar(), fechar: () => void this.close(), aoMudar: (v) => { this.mudou = v; } }; }
 
     async guardar(k: Token, a: ArquivoDeImagem, arte: Arte, m: Moldura, trocarRetrato: boolean): Promise<void> {
-      const { ator } = this, impede = impedimento(ator); if (impede) throw new Error(impede); // a permissão pode ter mudado com a janela aberta
-      const maior = saiDaMoldura(k), lado = ladoDoToken(casasDe(ator)), imagem = await desenharToken(lado, k, arte, m, maior ? new Mascara(a, LADO_DA_MASCARA).por(k.fora) : null, maior).convertToBlob({ type: 'image/webp', quality: 0.93 });
+      const { ator } = this, impede = impedimento(ator) ?? porQueNaoGuarda(); if (impede) throw new Error(impede); // a permissão pode ter mudado com a janela aberta
+      const sai = saiDaMoldura(k), maior = sai || m.passa, lado = ladoDoToken(casasDe(ator)), imagem = await desenharToken(lado, k, arte, m, sai ? new Mascara(a, LADO_DA_MASCARA).por(k.fora) : null, maior).convertToBlob({ type: 'image/webp', quality: 0.93 });
       const caminho = await guardarArte(a.arquivo), src = await guardarToken(ator.name, imagem); await porNaFicha(ator, { ...k, arte: caminho }, src, maior, trocarRetrato ? caminho : null);
       usouMoldura(k.moldura, k.aro); this.mudou = false; ui.notifications.info(t('feito.guardado', { nome: ator.name })); await this.close(); const l = comOutraImagem(ator, src);
       if (l.length && await perguntarDoMapa(ator.name, l, 'mapa.pergunta.um', 'mapa.pergunta')) { await atualizarNoMapa(l, src, maior); ui.notifications.info(t('feito.mapa', { n: quantos(l) })); }
     }
     async voltar(): Promise<void> {
-      const { ator } = this; const l = comImagemNossa(ator); await voltarAoAntigo(ator); this.mudou = false; ui.notifications.info(t('feito.antigo', { nome: ator.name })); await this.close();
+      const { ator } = this; if (soOMestreDevolve(ator)) throw new Error(t('antigo.sorteio')); const l = comImagemNossa(ator); await voltarAoAntigo(ator); this.mudou = false; ui.notifications.info(t('feito.antigo', { nome: ator.name })); await this.close();
       if (l.length && await perguntarDoMapa(ator.name, l, 'mapa.antigo.um', 'mapa.antigo')) { await voltarNoMapa(ator, l); ui.notifications.info(t('feito.mapa', { n: quantos(l) })); }
     }
     /** Depois da pergunta, o teclado volta para cá: solto no Foundry, um Espaço pausaria o jogo. A pergunta leva um instante para sair da frente. */
@@ -59,10 +60,9 @@ function criarClasse(): any {
 }
 let Classe: any = null;
 
-/** Por que esta pessoa não pode fazer o token deste ator, em palavras dela. `null`: pode. */
+/** Por que esta pessoa não pode mexer neste ator, em palavras dela. `null`: pode. Se ela consegue gravar agora, quem diz é a tela: dá para ajustar tudo enquanto se espera o mestre. */
 function impedimento(ator: any): string | null {
-  const nome = ator.name; if (ator.pack && game.packs.get(ator.pack)?.locked) return t('sem.compendio', { nome }); if (!ator.canUserModify(game.user, 'update')) return t('sem.editar', { nome });
-  return game.user.can('FILES_UPLOAD') ? null : t('sem.enviar', { menu: game.i18n.localize('PERMISSION.ConfigureLabel'), linha: game.i18n.localize('PERMISSION.FilesUpload') });
+  const nome = ator.name; if (ator.pack && game.packs.get(ator.pack)?.locked) return t('sem.compendio', { nome }); return ator.canUserModify(game.user, 'update') ? null : t('sem.editar', { nome });
 }
 /** Abre a janela para um ator. A ficha aberta por um token solto do mapa leva ao ator do mundo, que é onde o token fica guardado. */
 export function abrirOficina(quem: any): void {

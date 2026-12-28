@@ -14,7 +14,7 @@ const prontas = new Map<string, Promise<Moldura | null>>();
 export function molduraDe(id: string, aro: string): Promise<Moldura | null> {
   const k = id === SIMPLES ? `${id}/${aro}` : id; let p = prontas.get(k); if (p) return p;
   p = id === SIMPLES ? Promise.resolve(Moldura.de(aroSimples(aro))) : lerMoldura(id).catch(() => null).then((m) => { if (!m) prontas.delete(k); return m; });
-  prontas.set(k, p); if (prontas.size > 40) prontas.delete(prontas.keys().next().value!); return p;
+  prontas.set(k, p); if (prontas.size > 6) prontas.delete(prontas.keys().next().value!); return p;
 }
 
 // ------------------------------------------------ artes

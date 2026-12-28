@@ -2,12 +2,16 @@
 import { afinar, aneisDe, contornoDe, separar, separarPelosRiscos, simplificar, sugerir } from './contorno.ts';
 import { LADO_DO_RECORTE } from './medidas.ts';
 import type { Risco } from '../modelo/tipos.ts';
+import { lerMoldura, medirAro, pintarMoldura, separarMoldura, type Base, type Conferida, type Separada } from './recorte-moldura.ts';
 import { limiarDoPapel, prepararRecorte, temFundoBranco, temTransparencia, tirarFundoBranco } from './recorte.ts';
 
 export type Pedido =
   | { /** tira o fundo branco e devolve a arte neste tamanho */ tipo: 'branco'; chave: string; blob: Blob; w: number; h: number }
   | { /** separa a criatura do fundo: sozinho, ou com as correções do mestre */ tipo: 'separar'; chave: string; blob: Blob; riscos: Risco[]; /** só pelos riscos, sem palpite: é o de "Sair da moldura" */ soRiscos?: true }
+  | { /** tira o fundo de uma moldura e acha o furo dela */ tipo: 'moldura'; chave: string; blob: Blob; riscos: Risco[]; firmeza: number; brilho: boolean | null }
   | { tipo: 'analisar'; blob: Blob };
+/** `pronta`: a imagem já veio sem fundo. */
+export interface MolduraSemFundo extends Conferida { bitmap: ImageBitmap; pronta: boolean; temBrilho: boolean; /** o que vale enquanto a pessoa não escolhe: num fundo pintado, a textura dele passaria por brilho */ manterBrilho: boolean }
 export interface Analise { largura: number; altura: number; transparente: boolean; fundoBranco: boolean; cor: string }
 
 const tela = (w: number, h: number): [OffscreenCanvas, OffscreenCanvasRenderingContext2D] => { const c = new OffscreenCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true })!; x.imageSmoothingQuality = 'high'; return [c, x]; };
@@ -61,11 +65,23 @@ async function separacao(p: { chave: string; blob: Blob; riscos: Risco[]; soRisc
   return { aneis: contornoExato(s.corte.v.map((x, i) => { const a = d[i * 4 + 3]! / 255; return a ? x * (1 - a) + (d[i * 4 + 1]! > d[i * 4]! ? a : 0) : x; }), W, H, d) };
 }
 
+/** A última moldura aberta no preparo. A parte demorada é feita uma vez só: os riscos seguintes partem dela. */
+let preparando: { chave: string; base: Base; corte: { chave: string; s: Separada } | null } | null = null;
+/** O lado maior com que uma moldura é preparada: sobra para um token de 1024. */
+const LADO_DA_MOLDURA = 1280;
+async function semFundoDaMoldura(p: Extract<Pedido, { tipo: 'moldura' }>): Promise<MolduraSemFundo> {
+  if (preparando?.chave !== p.chave) { const b = await createImageBitmap(p.blob), e = Math.min(1, LADO_DA_MOLDURA / Math.max(b.width, b.height)), w = Math.max(8, Math.round(b.width * e)), h = Math.max(8, Math.round(b.height * e)), [, x] = tela(w, h); x.drawImage(b, 0, 0, w, h); b.close(); preparando = { chave: p.chave, base: lerMoldura(x.getImageData(0, 0, w, h).data, w, h), corte: null }; }
+  const q = preparando!, { base } = q, { w, h } = base, largos = base.pronta ? [] : p.riscos.filter((r) => !r.exato), exatos = p.riscos.some((r) => base.pronta || r.exato), chave = p.firmeza + JSON.stringify([largos, p.brilho]);
+  if (!base.pronta && q.corte?.chave !== chave) { const { l, a } = base, d = largos.length ? riscar(largos, l, a, 2) : null; q.corte = { chave, s: separarMoldura(base, p.firmeza, d && Uint8Array.from({ length: l * a }, (_, i) => (d[i * 4 + 3]! > 128 ? (d[i * 4]! > 128 ? 2 : 1) : 0)), p.brilho === true) }; }
+  const s = base.pronta ? null : q.corte!.s, manterBrilho = !!s?.temBrilho && base.fundo.erro < 0.01, px = pintarMoldura(base, s, p.brilho ?? manterBrilho, exatos ? riscar(base.pronta ? p.riscos.map((r) => ({ ...r, exato: true as const })) : p.riscos, w, h, 1, true) : null), [c, x] = tela(w, h); x.putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, w, h), 0, 0);
+  return { ...medirAro(px, w, h), bitmap: c.transferToImageBitmap(), pronta: base.pronta, temBrilho: !!s?.temBrilho, manterBrilho };
+}
+
 let fila: Promise<unknown> = Promise.resolve();
 self.onmessage = (ev: MessageEvent<{ n: number; pedido: Pedido }>) => {
   const { n, pedido: p } = ev.data;
   fila = fila.then(async () => {
-    try { const r = p.tipo === 'branco' ? await semBranco(p) : p.tipo === 'separar' ? await separacao(p) : await analisar(p.blob); (self as unknown as Worker).postMessage({ n, r }, 'bitmap' in r ? [r.bitmap] : []); }
+    try { const r = p.tipo === 'branco' ? await semBranco(p) : p.tipo === 'separar' ? await separacao(p) : p.tipo === 'moldura' ? await semFundoDaMoldura(p) : await analisar(p.blob); (self as unknown as Worker).postMessage({ n, r }, 'bitmap' in r ? [r.bitmap] : []); }
     catch (e) { (self as unknown as Worker).postMessage({ n, erro: String(e) }); }
   });
 };
