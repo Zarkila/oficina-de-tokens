@@ -1,5 +1,5 @@
 /** Faz as contas pesadas de imagem fora da tela principal (Web Worker), para o Foundry não travar. Tirado do trabalhador do Iluminura, só com o que os tokens usam. */
-import { afinar, contornoDe, separar, separarPelosRiscos, sugerir } from './contorno.ts';
+import { afinar, aneisDe, contornoDe, separar, separarPelosRiscos, simplificar, sugerir } from './contorno.ts';
 import { LADO_DO_RECORTE } from './medidas.ts';
 import type { Risco } from '../modelo/tipos.ts';
 import { limiarDoPapel, prepararRecorte, temFundoBranco, temTransparencia, tirarFundoBranco } from './recorte.ts';
@@ -38,9 +38,15 @@ async function analisar(blob: Blob): Promise<Analise> {
 
 /** A última arte aberta para separar, com o que já foi achado nela: os riscos seguintes são da mesma. */
 let separando: { chave: string; pequena: ImageData; grande: ImageData; palpites: Map<string, Uint8Array>; corte: { chave: string; v: Float32Array } | null } | null = null;
-/** Pinta os riscos numa tela deste tamanho: verde no que fica, vermelho no que sai. */
-function riscar(riscos: readonly Risco[], w: number, h: number, menor: number): Uint8ClampedArray {
-  const x = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!; x.lineCap = x.lineJoin = 'round'; for (const r of riscos) { x.strokeStyle = r.fundo ? '#f00' : '#0f0'; x.lineWidth = Math.max(menor, 2 * r.raio * w); x.beginPath(); x.moveTo(r.pontos[0]! * w, r.pontos[1]! * h); if (r.pontos.length === 2) x.lineTo(r.pontos[0]! * w + 0.01, r.pontos[1]! * h); for (let i = 2; i < r.pontos.length; i += 2) x.lineTo(r.pontos[i]! * w, r.pontos[i + 1]! * h); x.stroke(); } return x.getImageData(0, 0, w, h).data;
+/** O contorno depois do pincel exato. A conta comum joga fora os pedacinhos soltos, que são sujeira; os que o mestre pintou ficam, por menores que sejam. `tinta`: onde o pincel passou. */
+function contornoExato(v: Float32Array, W: number, H: number, tinta: Uint8ClampedArray): number[][] {
+  const area = (a: readonly number[]): number => { let s = 0; for (let i = 0, n = a.length; i < n; i += 2) s += a[i]! * a[(i + 3) % n]! - a[(i + 2) % n]! * a[i + 1]!; return Math.abs(s / 2); }, pintado = (a: readonly number[]): boolean => { for (let i = 0; i < a.length; i += 2) { const x = Math.max(0, Math.min(W - 1, Math.round(a[i]!))), y = Math.max(0, Math.min(H - 1, Math.round(a[i + 1]!))); if (tinta[(y * W + x) * 4 + 3]) return true; } return false; };
+  let l = aneisDe(v, W, H).map((a) => ({ a, n: area(a) })).filter(({ a, n }) => n > W * H * 0.0004 || (n > 0.3 && pintado(a))); if (l.length > 600) l = l.sort((p, q) => q.n - p.n).slice(0, 600);
+  return l.map(({ a, n }) => simplificar(a, n > W * H * 0.0004 ? 0.7 : 0.25)).filter((a) => a.length >= 6).map((a) => a.map((v, i) => Math.round(((v + 0.5) / (i % 2 ? H : W)) * 1e4) / 1e4));
+}
+/** Pinta os riscos numa tela deste tamanho: verde no que fica, vermelho no que sai. `soExatos`: só os do pincel exato; um risco comum feito depois, por cima deles, apaga o que eles pintaram ali. */
+function riscar(riscos: readonly Risco[], w: number, h: number, menor: number, soExatos = false): Uint8ClampedArray {
+  const x = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!; x.lineCap = x.lineJoin = 'round'; for (const r of riscos) { x.globalCompositeOperation = soExatos && !r.exato ? 'destination-out' : 'source-over'; x.strokeStyle = r.fundo ? '#f00' : '#0f0'; x.lineWidth = Math.max(menor, 2 * r.raio * w); x.beginPath(); x.moveTo(r.pontos[0]! * w, r.pontos[1]! * h); if (r.pontos.length === 2) x.lineTo(r.pontos[0]! * w + 0.01, r.pontos[1]! * h); for (let i = 2; i < r.pontos.length; i += 2) x.lineTo(r.pontos[i]! * w, r.pontos[i + 1]! * h); x.stroke(); } return x.getImageData(0, 0, w, h).data;
 }
 async function separacao(p: { chave: string; blob: Blob; riscos: Risco[]; soRiscos?: true }): Promise<{ aneis: number[][] }> {
   if (separando?.chave !== p.chave) { const b = await createImageBitmap(p.blob), em = (lado: number): ImageData => { const e = Math.min(1, lado / Math.max(b.width, b.height)), w = Math.max(2, Math.round(b.width * e)), h = Math.max(2, Math.round(b.height * e)), x = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!; x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, w, h); return x.getImageData(0, 0, w, h); }; separando = { chave: p.chave, pequena: em(360), grande: em(1080), palpites: new Map(), corte: null }; b.close(); }
@@ -51,7 +57,8 @@ async function separacao(p: { chave: string; blob: Blob; riscos: Risco[]; soRisc
     let base = s.palpites.get(qual); if (!base) { base = sugerir(q.data, w, h, laco); s.palpites.set(qual, base); if (s.palpites.size > 6) s.palpites.delete(s.palpites.keys().next().value!); }
     let f = base; if (largos.length) { const d = riscar(largos, w, h, 2); f = separar(q.data, w, h, Uint8Array.from({ length: w * h }, (_, i) => (d[i * 4 + 3]! > 128 ? (d[i * 4]! > 128 ? 2 : 1) : 0)), base, laco); } s.corte = { chave, v: afinar(f, w, h, g.data, W, H) };
   }
-  let v = s.corte.v; if (exatos.length) { const d = riscar(exatos, W, H, 1); v = v.map((x, i) => { const a = d[i * 4 + 3]! / 255; return a ? x * (1 - a) + (d[i * 4 + 1]! > d[i * 4]! ? a : 0) : x; }); } return { aneis: contornoDe(v, W, H) };
+  if (!exatos.length) return { aneis: contornoDe(s.corte.v, W, H) }; const d = riscar(p.riscos.filter((r) => !r.laco), W, H, 1, true);
+  return { aneis: contornoExato(s.corte.v.map((x, i) => { const a = d[i * 4 + 3]! / 255; return a ? x * (1 - a) + (d[i * 4 + 1]! > d[i * 4]! ? a : 0) : x; }), W, H, d) };
 }
 
 let fila: Promise<unknown> = Promise.resolve();
