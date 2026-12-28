@@ -27,7 +27,7 @@ O dono é mestre de RPG e não programa. Português do Brasil, simples. Decida a
 - Gravar só em `Data/oficina-de-tokens`. Quem não tem permissão recebe um aviso claro, não um erro.
 - O que vem de fora entra em `ORIGENS.md`, com a licença.
 
-## As duas ferramentas (fase 2)
+## As duas ferramentas
 
 Exatamente como no Iluminura, independentes, cada uma com os seus riscos. A parte pintada acompanha a arte ao mover, girar ou dar zoom. Nas duas: desfazer e refazer.
 
@@ -36,4 +36,4 @@ Exatamente como no Iluminura, independentes, cada uma com os seus riscos. A part
 
 ## Trabalho
 
-Duas fases, parando no fim de cada uma para o dono testar. Nunca diga que funciona sem ter aberto, usado e olhado as imagens da tela. Comandos em `PROGRESSO.md`.
+As duas fases do pedido estão prontas; daqui em diante, só o que o dono pedir. Se mexer nas contas, no recorte ou no que sai da moldura, rode `npm run comparar`: o token tem que sair idêntico ao do Iluminura. Nunca diga que funciona sem ter aberto, usado e olhado as imagens da tela. Comandos em `PROGRESSO.md`.

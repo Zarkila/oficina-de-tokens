@@ -22,4 +22,4 @@ Nenhuma imagem vai no módulo. As molduras são instaladas por quem usa.
 | @playwright/test 1.66.1 | Apache 2.0 |
 | @types/node | MIT |
 
-O teste ao vivo lê, sem copiar para este projeto, a arte da garça do livro de exemplo do Iluminura. As outras figuras e molduras de teste são feitas na hora pelo próprio teste. O Foundry e o dnd5e são os do dono, usados numa pasta de prova que o git ignora.
+Os testes leem três artes do livro de exemplo do Iluminura (garça, caranguejo e a velha), sem guardá-las neste projeto. A comparação abre uma cópia do Iluminura e o Electron dele, só durante o teste, e apaga a cópia no fim. As outras figuras e molduras de teste são feitas na hora pelo próprio teste. O Foundry e o dnd5e são os do dono, usados numa pasta de prova que o git ignora.

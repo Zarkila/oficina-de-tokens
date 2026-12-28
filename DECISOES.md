@@ -19,3 +19,9 @@ Os números citados como "Iluminura N" são das decisões daquele projeto.
 15. **Token solto do mapa** (sem ligação com a ficha): o botão trabalha no ator da lista, que é onde o token fica guardado.
 16. **Sem licença no `module.json`** até o dono escolher.
 17. **Fundo branco:** sai sozinho, como no Iluminura, com uma chave para desligar.
+18. **As duas ferramentas são as telas do Iluminura**, copiadas: `semfundo.tsx`, `fora.tsx` e o pedido `separar` do trabalhador. Mudou só o que o Foundry exige: de onde vem a arte, o teclado e a pergunta antes de perder riscos. Nos textos, "o programa" virou "o módulo".
+19. **Barra de espaço:** arrasta a vista só quando a janela do token está em uso. Fora dela, o Espaço continua sendo do Foundry e do chat.
+20. **Voltar ao token comum** devolve a imagem de 512 (ou 1024) e a escala 1. O Iluminura mantém a imagem grande (Iluminura 205) porque lá os tokens já postos não recebem a escala nova; aqui cada token leva a sua imagem e a sua escala juntas.
+21. **Tamanho da janela:** até 1100 por 870, para caberem os dois botões e a amostra "No mapa". Em tela menor ela encolhe, e a coluna da direita rola. O teste usa 1366 por 768, a menor tela que o Foundry aceita.
+22. **Como se compara com o programa** (`testes/comparar.ts`): o módulo e uma cópia do Iluminura recebem os mesmos gestos do mouse; depois, os riscos que o módulo guardou vão para o Iluminura, que refaz tudo. O arquivo do token tem que ser idêntico, byte por byte. Para isso o módulo abre no Electron do Iluminura, porque cada navegador arredonda cores e beiradas do seu jeito.
+23. **Navegador diferente, diferença pequena.** No Chromium comum, a cor muda em média 1,5 ou menos em 255. Num dos seis casos (as duas ferramentas juntas, com poucos riscos), o contorno achado saiu 7% diferente, na ponta de um chifre. Não é erro de conta: no mesmo motor sai idêntico.
