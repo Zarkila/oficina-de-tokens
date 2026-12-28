@@ -24,7 +24,7 @@ Esperar o dono testar no Foundry dele. Ficou para ele decidir: a origem e a lice
   - `npm run comparar`: o módulo e o Iluminura lado a lado. Imagens em `dist-teste/comparacao`. `SO=laco` roda um caso só; `MOTOR=chromium` abre no navegador comum, com pequenas diferenças (decisão 23).
   - `npm run molduras`: a lista, o preparo e o mapa. Fotos em `dist-teste/fotos-molduras`. Precisa de `molduras-originais/`.
   - `npm run jogador`: um jogador comum, com o mestre no mundo e sem ele. Fotos em `dist-teste/fotos-jogador`.
-- `node ferramentas/molduras.ts [nome]`: refaz as molduras prontas e as miniaturas. Amostras em `dist-teste/molduras`.
+- `node ferramentas/molduras.ts [nome]`: refaz as molduras prontas e as miniaturas. Amostras em `dist-teste/amostras`.
 - Moldura pronta nova: imagem em `molduras-originais/`, linha em `ferramentas/molduras.json`, nome no fim de `src/visual/prontas.ts`, registro em `ORIGENS.md`.
 - O zip fica em `dist/`.
 

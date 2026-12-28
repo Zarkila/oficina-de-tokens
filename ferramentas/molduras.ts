@@ -1,6 +1,6 @@
 /**
  * Prepara as molduras que vêm com o módulo, a partir das imagens de molduras-originais (fora do git), pelos mesmos passos da tela de preparo. O que cada uma precisou de acerto está em molduras.json.
- * Uso: node ferramentas/molduras.ts [nome,nome] [--so-ver] [--so-miniaturas] — grava em molduras/, e as amostras em dist-teste/molduras (revisao-*: de rosa, o que saiu).
+ * Uso: node ferramentas/molduras.ts [nome,nome] [--so-ver] [--so-miniaturas] — grava em molduras/, e as amostras em dist-teste/amostras (revisao-*: de rosa, o que saiu).
  */
 import { chromium, type Page } from '@playwright/test';
 import { build } from 'esbuild';
@@ -9,7 +9,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Receita } from './molduras-pagina.ts';
 
-const raiz = join(import.meta.dirname, '..'), ORIGINAIS = join(raiz, 'molduras-originais'), SAIDA = join(raiz, 'molduras'), AMOSTRAS = join(raiz, 'dist-teste/molduras'), quais = process.argv[2]?.startsWith('--') ? undefined : process.argv[2]?.split(','), soVer = process.argv.includes('--so-ver'), ARTE = process.env.ARTE ?? '';
+const raiz = join(import.meta.dirname, '..'), ORIGINAIS = join(raiz, 'molduras-originais'), SAIDA = join(raiz, 'molduras'), AMOSTRAS = join(raiz, 'dist-teste/amostras'), quais = process.argv[2]?.startsWith('--') ? undefined : process.argv[2]?.split(','), soVer = process.argv.includes('--so-ver'), ARTE = process.env.ARTE ?? '';
 for (const p of [SAIDA, AMOSTRAS]) mkdirSync(p, { recursive: true });
 const receitas = JSON.parse(readFileSync(join(import.meta.dirname, 'molduras.json'), 'utf8')) as Record<string, Receita>, r = await build({ entryPoints: { pagina: join(import.meta.dirname, 'molduras-pagina.ts'), trabalhador: join(raiz, 'src/visual/trabalhador.ts') }, outdir: '/', write: false, bundle: true, format: 'esm', target: 'es2024', charset: 'utf8', logLevel: 'warning' });
 const CASA = join(homedir(), '.cache/ms-playwright'), nav = existsSync(chromium.executablePath()) || !existsSync(CASA) ? undefined : readdirSync(CASA).filter((x) => /^chromium-\d/.test(x)).map((x) => join(CASA, x, 'chrome-linux64/chrome')).find(existsSync), b = await chromium.launch({ ...(nav && { executablePath: nav }), args: ['--disable-gpu'] });
