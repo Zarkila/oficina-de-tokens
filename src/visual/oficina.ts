@@ -2,7 +2,7 @@
 import { t } from '../idiomas/idioma.ts';
 import type { Analise, Pedido } from './trabalhador.ts';
 
-type Resposta<P extends Pedido> = P extends { tipo: 'analisar' } ? Analise : { bitmap: ImageBitmap };
+type Resposta<P extends Pedido> = P extends { tipo: 'analisar' } ? Analise : P extends { tipo: 'separar' } ? { aneis: number[][] } : { bitmap: ImageBitmap };
 interface Espera { ok: (r: never) => void; nao: (e: Error) => void; relogio: number }
 let w: Worker | null = null, n = 0; const espera = new Map<number, Espera>();
 /** Uma conta que passa disto é dada como perdida: melhor avisar do que deixar o mestre esperando para sempre. */
