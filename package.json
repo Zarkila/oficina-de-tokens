@@ -1,0 +1,22 @@
+{
+  "name": "oficina-de-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Módulo do Foundry VTT para fazer tokens.",
+  "author": "Zarkila <205813487+Zarkila@users.noreply.github.com>",
+  "type": "module",
+  "scripts": {
+    "prepare": "git config core.hooksPath ferramentas/ganchos || exit 0",
+    "montar": "node ferramentas/montar.ts",
+    "tipos": "tsc -p .",
+    "conferir": "tsc -p . && node ferramentas/montar.ts && node ferramentas/conferir.ts && node testes/contas.ts",
+    "ao-vivo": "node testes/ao-vivo.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "preact": "^11.3.0",
+    "typescript": "^7.1.2"
+  }
+}

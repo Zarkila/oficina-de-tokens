@@ -1,0 +1,11 @@
+#!/bin/sh
+# Os commits deste projeto saem só no nome do dono, sem linha de crédito nem link de sessão (decisão 293). O git chama este arquivo sozinho a cada commit.
+if grep -qiE '^[[:space:]]*co-authored-by:|^[[:space:]]*claude-session:|generated with|claude\.ai/|claude\.com/|noreply@anthropic\.com' "$1"; then
+  echo 'COMMIT RECUSADO: a mensagem tem linha de crédito ou link de sessão. Tire e tente de novo.' >&2; exit 1
+fi
+for quem in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  case "$(git var $quem)" in
+    'Zarkila <205813487+Zarkila@users.noreply.github.com> '*) ;;
+    *) echo 'COMMIT RECUSADO: o nome ou o e-mail não é o do dono. Rode: git config user.name Zarkila && git config user.email 205813487+Zarkila@users.noreply.github.com' >&2; exit 1 ;;
+  esac
+done
